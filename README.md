@@ -1,5 +1,7 @@
 # news-aggregator
 
+[![CI](https://github.com/XiaoLu-lin/news-aggregator/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoLu-lin/news-aggregator/actions/workflows/ci.yml)
+
 多源财经快讯聚合。把 11 个来源的电报 / 快讯汇成一条时间流，按源筛选、按「加红」过滤、关键词搜索，滚动到底自动续页。
 
 同一事件被多个源报道时会标出「N 家报道」——单源容易漏，交叉验证过的信息更可信。
@@ -112,3 +114,7 @@ uv run pytest -q
 ## 说明
 
 采集频率、退避、并发都做了限制（每个源独立协程、间隔有下限、失败指数退避），但使用时仍请遵守各数据源的服务条款，不要用于商业转售。
+
+## 许可证
+
+[MIT](LICENSE)

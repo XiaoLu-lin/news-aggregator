@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: 后端 · 单测
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # quickjs 是 C 扩展，runner 自带 gcc，可以直接编译
+      - name: 按锁文件安装依赖
+        run: uv sync --frozen --group dev
+
+      - name: 运行单测
+        run: uv run pytest -q
+
+  frontend:
+    name: 前端 · 类型检查与构建
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      # .npmrc 里锁定了国内镜像源，锁文件也是按它生成的，必须保持 --frozen-lockfile
+      - name: 按锁文件安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查 + 构建
+        run: pnpm build
+
+  docker:
+    name: 镜像 · 能否构建
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      # 只在合并到 main 时验证镜像，PR 阶段省时间
+      - name: 构建后端镜像
+        if: github.event_name == 'push'
+        run: docker build -t news-aggregator-backend:ci ./backend
+
+      - name: 构建前端镜像
+        if: github.event_name == 'push'
+        run: docker build -t news-aggregator-frontend:ci ./frontend
