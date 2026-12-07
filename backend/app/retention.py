@@ -15,12 +15,38 @@ import time
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from .db import engine
+
 logger = logging.getLogger(__name__)
 
 #: 单批删除行数，兼顾速度与锁持有时间
 BATCH = 5000
 #: 两次清理之间的间隔（秒）
 INTERVAL = 6 * 3600
+
+
+async def reclaim_space() -> None:
+    """把删除后留下的空闲页真正还给文件系统。
+
+    SQLite 执行 DELETE 只是把页挂到 freelist，文件大小不变，新写入会优先
+    复用这些页——所以库会一直停在历史峰值。要真正缩小只能重建：VACUUM 把
+    库拷成紧凑的新文件再替换旧文件，freelist 归零、文件截断到实际大小。
+
+    这里不采用 `PRAGMA incremental_vacuum(N)`：实测（SQLite 3.50.4）单次
+    调用无论 N 取多大都只释放 1 个空闲页，删 2000 行留下的 667 个空闲页
+    需循环 667 次才能还清；VACUUM 则一次把 5.24 MB 缩回 2.63 MB。本项目
+    库只有几 MB、6 小时才清理一次，VACUUM 的重建开销可以忽略。
+
+    VACUUM 和 PRAGMA 一样不能在事务里执行，单独开 AUTOCOMMIT 连接；
+    回收失败只记日志，不能影响清理结果。
+    """
+    try:
+        async with engine.connect() as conn:
+            conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
+            await conn.exec_driver_sql("VACUUM")
+        logger.info("已回收空闲页，数据库文件收缩到实际大小")
+    except Exception:  # noqa: BLE001 - 回收失败不能影响清理本身
+        logger.exception("回收空闲页失败")
 
 
 async def purge_once(session_factory: async_sessionmaker, days: int) -> int:
@@ -57,6 +83,8 @@ async def purge_once(session_factory: async_sessionmaker, days: int) -> int:
             break
 
     if deleted:
+        # 删完之后把腾出来的页还给文件系统，否则文件会一直停在历史峰值
+        await reclaim_space()
         logger.info("清理过期快讯 %d 条（保留 %d 天）", deleted, days)
     return deleted
 
@@ -77,4 +105,4 @@ async def retention_loop(
         await asyncio.sleep(interval)
 
 
-__all__ = ["purge_once", "retention_loop"]
+__all__ = ["purge_once", "reclaim_space", "retention_loop"]

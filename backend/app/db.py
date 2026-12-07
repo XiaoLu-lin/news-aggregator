@@ -1,6 +1,7 @@
 """数据库模型与连接管理。"""
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from .config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class Base(DeclarativeBase):
@@ -93,8 +96,32 @@ engine = create_async_engine(settings.db_url, echo=False, pool_pre_ping=True)
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
+async def _enable_incremental_vacuum() -> bool:
+    """把库切换成 auto_vacuum=INCREMENTAL（一次性迁移）。
+
+    SQLite 默认 auto_vacuum=0：删数据只把页标成空闲留在文件里，文件大小
+    永远停在历史峰值。切到增量回收后库会维护 ptrmap，空闲页可被 relocate
+    和回收；清理任务再配合一次 VACUUM 把文件截断到实际大小。
+
+    注意：对已有数据的库，直接 `PRAGMA auto_vacuum=2` **不会生效**，
+    必须再执行一次 VACUUM 才会真正切换——所以这里两步都做。
+
+    Returns:
+        本次是否执行了迁移（True 表示库里发生过 VACUUM）。
+    """
+    # PRAGMA 与 VACUUM 都不能在事务里跑，必须用 AUTOCOMMIT 连接
+    async with engine.connect() as conn:
+        conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
+        mode = (await conn.exec_driver_sql("PRAGMA auto_vacuum")).scalar()
+        if mode == 2:
+            return False
+        await conn.exec_driver_sql("PRAGMA auto_vacuum = INCREMENTAL")
+        await conn.exec_driver_sql("VACUUM")
+        return True
+
+
 async def init_db() -> None:
-    """建表（幂等），并给旧库补上后来新增的列与索引。"""
+    """建表（幂等），给旧库补上后来新增的列与索引，并启用增量回收。"""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         # create_all 只建不存在的表，不会改动已存在的表，下面两项手动补齐
@@ -110,3 +137,6 @@ async def init_db() -> None:
         await conn.exec_driver_sql(
             "CREATE INDEX IF NOT EXISTS ix_news_source_ctime_id ON news (source, ctime, id)"
         )
+
+    if await _enable_incremental_vacuum():
+        logger.info("数据库已启用增量回收（auto_vacuum=INCREMENTAL）")
