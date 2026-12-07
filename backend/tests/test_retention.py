@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
 import time
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -73,33 +75,37 @@ def _stats(eng):
     return asyncio.run(run())
 
 
-def test_purge_reclaims_disk_space(monkeypatch, tmp_path):
-    eng, SF, path = _build(tmp_path, migrate=True)
-    # reclaim_space 用的是模块级 engine，必须改指向临时库
-    monkeypatch.setattr(retention, "engine", eng)
+def test_purge_reclaims_disk_space(monkeypatch):
+    # 不用 pytest 的 tmp_path：某些沙箱对 /T/pytest-of-unknown 的 mkdir
+    # 不幂等，目录已存在就抛 EEXIST。标准库 TemporaryDirectory 更稳。
+    with tempfile.TemporaryDirectory() as td:
+        eng, SF, path = _build(Path(td), migrate=True)
+        # reclaim_space 用的是模块级 engine，必须改指向临时库
+        monkeypatch.setattr(retention, "engine", eng)
 
-    before = path.stat().st_size
-    deleted = asyncio.run(retention.purge_once(SF, 45))
-    after = path.stat().st_size
+        before = path.stat().st_size
+        deleted = asyncio.run(retention.purge_once(SF, 45))
+        after = path.stat().st_size
 
-    assert deleted == EXPIRED, "应只删除 45 天前的过期数据"
-    assert after < before * 0.7, f"文件应明显缩小: {before} -> {after}"
+        assert deleted == EXPIRED, "应只删除 45 天前的过期数据"
+        assert after < before * 0.7, f"文件应明显缩小: {before} -> {after}"
 
-    freelist, auto_vacuum, remaining = _stats(eng)
-    assert freelist == 0, "VACUUM 后空闲页应归零"
-    assert remaining == ROWS - EXPIRED, "近期数据不能被误删"
-    assert auto_vacuum == 2, "VACUUM 不应破坏 init_db 开启的增量回收模式"
+        freelist, auto_vacuum, remaining = _stats(eng)
+        assert freelist == 0, "VACUUM 后空闲页应归零"
+        assert remaining == ROWS - EXPIRED, "近期数据不能被误删"
+        assert auto_vacuum == 2, "VACUUM 不应破坏 init_db 开启的增量回收模式"
 
-    asyncio.run(eng.dispose())
+        asyncio.run(eng.dispose())
 
 
-def test_purge_skipped_when_disabled(monkeypatch, tmp_path):
-    eng, SF, path = _build(tmp_path, migrate=False)
-    monkeypatch.setattr(retention, "engine", eng)
+def test_purge_skipped_when_disabled(monkeypatch):
+    with tempfile.TemporaryDirectory() as td:
+        eng, SF, path = _build(Path(td), migrate=False)
+        monkeypatch.setattr(retention, "engine", eng)
 
-    before = path.stat().st_size
-    assert asyncio.run(retention.purge_once(SF, 0)) == 0
-    assert path.stat().st_size == before, "days<=0 时不应改动文件"
-    assert _stats(eng)[2] == ROWS, "days<=0 时不应删除任何数据"
+        before = path.stat().st_size
+        assert asyncio.run(retention.purge_once(SF, 0)) == 0
+        assert path.stat().st_size == before, "days<=0 时不应改动文件"
+        assert _stats(eng)[2] == ROWS, "days<=0 时不应删除任何数据"
 
-    asyncio.run(eng.dispose())
+        asyncio.run(eng.dispose())

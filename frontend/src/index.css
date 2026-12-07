@@ -155,6 +155,45 @@ body {
   color: var(--muted);
 }
 
+/* 聚合快讯 / 财经日历 两个视图的切换 */
+.topnav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 26px;
+  margin-right: auto;
+  padding: 3px;
+  background: #f4f6f9;
+  border-radius: 999px;
+}
+
+.topnav-item {
+  display: inline-block;
+  border: none;
+  background: none;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.topnav-item:hover {
+  color: var(--text);
+}
+
+.topnav-item.on {
+  background: #fff;
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+}
+
 /* ---------------- 主区 ---------------- */
 
 .page {
@@ -174,6 +213,19 @@ body {
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* 快讯页的状态条：连接状态 + 数据源入口，属于本页而非顶栏 */
+.news-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 0 3px;
+}
+
+.news-head .src-btn {
+  margin-left: auto;
 }
 
 /* 左栏：搜索 + 源单选列表 + 只看重点开关 */
@@ -834,5 +886,371 @@ body {
 
   .card.imp {
     padding-left: 11px;
+  }
+}
+
+/* ---------------- 财经日历 ---------------- */
+
+.cal-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.cal-head {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-title h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.cal-title p {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cal-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.cal-refresh {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.cal-refresh:hover:not(:disabled) {
+  border-color: var(--line-2);
+  color: var(--text);
+}
+
+.cal-refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cal-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 0 28px;
+  scrollbar-width: thin;
+}
+
+.cal-error {
+  padding: 56px 0;
+  text-align: center;
+}
+
+.cal-error p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--accent);
+}
+
+.cal-error button {
+  margin-top: 14px;
+  border: 1px solid var(--line-2);
+  background: #fff;
+  border-radius: 999px;
+  padding: 5px 16px;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.cal-error button:hover {
+  color: var(--text);
+  border-color: #b9c6d6;
+}
+
+/* 详情区：选中日期（默认今天）的完整时间轴 */
+.cal-detail {
+  padding-bottom: 4px;
+}
+
+.cal-detail-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+.cal-detail-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cal-detail-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 事件多的一天（今天常有三四十条）不该把「接下来」挤出屏幕，
+   所以详情区自己限高滚动，保证两段在同一屏内可见 */
+.cal-detail-body {
+  max-height: 44vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+/* 时间轴：左侧时间、中间节点、右侧内容 */
+.tl {
+  position: relative;
+  padding-left: 58px;
+}
+
+.tl::before {
+  content: '';
+  position: absolute;
+  left: 46px;
+  top: 8px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--line);
+}
+
+.tl-item {
+  position: relative;
+  padding-bottom: 16px;
+}
+
+.tl-item:last-child {
+  padding-bottom: 0;
+}
+
+.tl-item.expandable {
+  cursor: pointer;
+}
+
+.tl-time {
+  position: absolute;
+  left: -58px;
+  top: 1px;
+  width: 40px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 具体时刻比「全天」更值得被扫到，所以只有它加深 */
+.tl-time.at {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.tl-dot {
+  position: absolute;
+  left: -18px;
+  top: 3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid var(--line-2);
+}
+
+.tl-body {
+  min-width: 0;
+}
+
+.tl-name {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.tl-item.expandable:hover .tl-name {
+  color: var(--link);
+}
+
+.tl-tags {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+}
+
+.tl-type {
+  font-size: 11px;
+  color: #6b7280;
+  background: #f3f4f7;
+  border-radius: 4px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+.tl-city {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.tl-content {
+  display: none;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+
+.tl-item.open .tl-content {
+  display: block;
+}
+
+/* 未来几天：一天一行，点一行切换上方详情 */
+.cal-upcoming {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.cal-upcoming-head {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cal-day-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.cal-day-row:last-child {
+  border-bottom: none;
+}
+
+.cal-day-row:hover {
+  background: var(--hover);
+}
+
+.cal-day-row.on {
+  background: #f1f3f6;
+}
+
+.cal-row-date {
+  flex: none;
+  width: 74px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-row-events {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-row-count {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 820px) {
+  .topnav {
+    margin-left: 12px;
+  }
+
+  .topnav-item {
+    padding: 5px 10px;
+  }
+
+  .cal-view {
+    max-width: 720px;
+  }
+
+  .cal-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .topnav {
+    margin-left: 8px;
+  }
+
+  .topnav-item {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .cal-view {
+    padding: 0 14px;
+  }
+
+  .tl-city {
+    display: none;
+  }
+
+  .tl {
+    padding-left: 48px;
+  }
+
+  .tl::before {
+    left: 38px;
+  }
+
+  .tl-time {
+    left: -48px;
+    width: 34px;
+  }
+
+  .tl-dot {
+    left: -16px;
+  }
+
+  .cal-row-date {
+    width: 66px;
   }
 }

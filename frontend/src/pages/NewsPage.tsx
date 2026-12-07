@@ -1,19 +1,31 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { fetchSources } from './api'
-import { TopBar } from './components/Header'
-import { NewsCard } from './components/NewsCard'
-import { SourceDrawer } from './components/SourceDrawer'
-import { useEventStream } from './hooks/useEventStream'
-import { useNewsFeed } from './hooks/useNewsFeed'
-import type { SourceInfo } from './types'
+import { fetchSources } from '../api'
+import { NewsCard } from '../components/NewsCard'
+import { SourceDrawer } from '../components/SourceDrawer'
+import { useEventStream } from '../hooks/useEventStream'
+import { useNewsFeed } from '../hooks/useNewsFeed'
+import type { ConnStatus, SourceInfo } from '../types'
 
-/** 主栏每页条数。太大首屏慢，太小滚动时频繁请求。 */
+/** 每页条数。太大首屏慢，太小滚动时频繁请求。 */
 const PAGE_SIZE = 30
 /** 距离底部还剩几条时就预取下一页。 */
 const PREFETCH = 4
 
-export default function App() {
+const CONN_LABEL: Record<ConnStatus, string> = {
+  live: '实时',
+  connecting: '连接中',
+  error: '已断开',
+}
+
+/**
+ * 聚合快讯页。
+ *
+ * 左栏：搜索 + 数据源单选 + 只看重点开关；
+ * 主栏：虚拟滚动列表，SSE 推送的新条目按当前筛选条件插到顶部。
+ * 连接状态与数据源入口属于本页（只描述快讯的 SSE 与采集源），不再挂在顶栏。
+ */
+export function NewsPage() {
   const [sources, setSources] = useState<SourceInfo[]>([])
   // 两个独立维度：看哪个源（activeSource）+ 是否只看加红（onlyImportant）
   const [onlyImportant, setOnlyImportant] = useState(false)
@@ -121,14 +133,7 @@ export default function App() {
   const runningCount = sources.filter((s) => s.enabled).length
 
   return (
-    <div className="app">
-      <TopBar
-        status={status}
-        runningCount={runningCount}
-        totalCount={sources.length}
-        onOpenSources={() => setDrawerOpen(true)}
-      />
-
+    <>
       <main className="page">
         <aside className="col-filter">
           <div className="fsearch">
@@ -191,6 +196,16 @@ export default function App() {
         </aside>
 
         <section className="col-main">
+          {/* 页面级状态条：只对本页成立，所以放在页面里而不是顶栏 */}
+          <div className="news-head">
+            <span className={`pulse ${status}`} aria-hidden="true" />
+            <span className={`conn ${status}`}>{CONN_LABEL[status]}</span>
+            <button className="src-btn" type="button" onClick={() => setDrawerOpen(true)}>
+              数据源 <b>{runningCount}</b>
+              {sources.length > runningCount && <em>/ {sources.length}</em>}
+            </button>
+          </div>
+
           <div className="feed-scroll" ref={setScrollEl}>
             {main.loading ? (
               <p className="empty">加载中…</p>
@@ -245,6 +260,6 @@ export default function App() {
       />
 
       {toast && <div className="toast">{toast}</div>}
-    </div>
+    </>
   )
 }

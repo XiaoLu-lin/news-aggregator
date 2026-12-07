@@ -1,4 +1,4 @@
-import type { NewsPage, RssPreview, SourceInfo } from './types'
+import type { CalendarData, CalendarRange, NewsPage, RssPreview, SourceInfo } from './types'
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: 'no-store' })
@@ -75,4 +75,31 @@ export async function deleteSource(key: string): Promise<{ deleted: string }> {
 /** 试抓订阅地址，确认能解析再添加。 */
 export async function previewRss(url: string): Promise<RssPreview> {
   return getJson<RssPreview>(`/api/rss/preview?url=${encodeURIComponent(url)}`)
+}
+
+/**
+ * 财经日历事件清单。
+ *
+ * 单独走一遍 fetch 而不是复用 getJson：后端源站故障会带中文 detail，
+ * 这里要把它原样抛给界面，避免「加载失败」被误读成「今天没安排」。
+ * refresh 为 true 时让后端绕过自身的 1 小时缓存，供界面「刷新」按钮使用。
+ */
+export async function fetchCalendar(
+  range: CalendarRange,
+  options: { refresh?: boolean } = {},
+): Promise<CalendarData> {
+  const qs = new URLSearchParams({ range })
+  if (options.refresh) qs.set('refresh', 'true')
+  const res = await fetch(`/api/calendar?${qs.toString()}`, { cache: 'no-store' })
+  if (!res.ok) {
+    let message = `财经日历加载失败（HTTP ${res.status}）`
+    try {
+      const payload = (await res.json()) as { detail?: string }
+      if (payload?.detail) message = payload.detail
+    } catch {
+      // 后端没给 JSON 就沿用状态码信息
+    }
+    throw new Error(message)
+  }
+  return (await res.json()) as CalendarData
 }
