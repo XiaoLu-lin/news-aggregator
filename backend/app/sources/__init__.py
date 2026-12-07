@@ -1,0 +1,162 @@
+"""数据源注册表与工厂。
+
+这里不再持有「源实例」，只持有「适配器类型」。具体某个源是否存在、叫什么名字、
+多久抓一次、要不要抓，全部由数据库 sources 表决定，改配置即时生效、无需重启。
+
+新增一种源类型：写一个 BaseSource 子类，然后往 ADAPTERS 里加一行。
+新增一个源实例：界面上点「添加源」，或在 sources 表插一行。
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from sqlalchemy import select
+
+from ..db import SessionLocal, Source
+
+from .base import BaseSource, RawNews
+from .chinastarmarket import ChinastarmarketSource
+from .cls import ClsSource
+from .eastmoney import EastMoneySource
+from .gelonghui import GelonghuiSource
+from .jiuyan import JiuyanSource
+from .rss import RssSource
+from .sina import SinaSource
+from .stcn import StcnSource
+from .ths import ThsSource
+from .wscn import WscnSource
+
+#: 类型 -> 适配器类。内置源的类型名与它的 key 同名。
+ADAPTERS: dict[str, type[BaseSource]] = {
+    "cls": ClsSource,
+    "eastmoney": EastMoneySource,
+    "sina": SinaSource,
+    "ths": ThsSource,
+    "wscn": WscnSource,
+    "gelonghui": GelonghuiSource,
+    "chinastarmarket": ChinastarmarketSource,
+    "stcn": StcnSource,
+    "jiuyan": JiuyanSource,
+    "rss": RssSource,
+}
+
+#: 首次启动时写入的来源种子：(key, 显示名, 默认间隔)
+BUILTIN_SEEDS: list[tuple[str, str, float]] = [
+    ("cls", "财联社", 12.0),
+    ("eastmoney", "东方财富", 25.0),
+    ("sina", "新浪财经", 30.0),
+    ("ths", "同花顺", 30.0),
+    ("wscn", "华尔街见闻", 30.0),
+    ("gelonghui", "格隆汇", 40.0),
+    ("chinastarmarket", "科创板日报", 45.0),
+    ("stcn", "时报快讯", 30.0),
+    ("jiuyan", "韭研社", 90.0),
+]
+
+MAX_INTERVAL = 3600.0
+
+
+def clamp_interval(source_type: str, value: Any) -> float:
+    """把用户填的间隔夹到「该类型允许的」闭区间里。
+
+    下限来自适配器的 min_interval：同花顺、格隆汇对高频敏感，低于 20 秒会被封。
+
+    Args:
+        source_type: 适配器类型。
+        value: 用户提交的秒数，可能是字符串或 None。
+
+    Returns:
+        夹紧后的间隔秒数。
+    """
+    adapter = ADAPTERS.get(source_type)
+    floor = float(getattr(adapter, "min_interval", 10.0)) if adapter else 10.0
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        seconds = 60.0
+    return max(floor, min(seconds, MAX_INTERVAL))
+
+
+def build(row: Source) -> BaseSource:
+    """把数据库里的一行配置实例化成一个可跑的适配器。
+
+    Args:
+        row: sources 表的一行。
+
+    Returns:
+        已 bind 好 key / name / interval / config 的适配器实例。
+
+    Raises:
+        RuntimeError: type 指向了未注册的适配器。
+    """
+    adapter_cls = ADAPTERS.get(row.type)
+    if adapter_cls is None:
+        raise RuntimeError(f"未注册的源类型：{row.type}")
+    try:
+        config = json.loads(row.config or "{}")
+    except json.JSONDecodeError:
+        config = {}
+
+    source = adapter_cls()
+    source.bind(
+        key=row.id,
+        name=row.name,
+        interval=clamp_interval(row.type, row.interval),
+        config=config if isinstance(config, dict) else {},
+        source_type=row.type,
+    )
+    return source
+
+
+async def seed_builtin() -> int:
+    """把内置源写进 sources 表（幂等，已存在的跳过）。
+
+    只插入缺失的行，绝不覆盖用户改过的配置，也不碰已有历史数据。
+
+    Returns:
+        本次新插入的行数。
+    """
+    async with SessionLocal() as session:
+        existing = set((await session.execute(select(Source.id))).scalars())
+        added = 0
+        for index, (key, name, interval) in enumerate(BUILTIN_SEEDS):
+            if key in existing:
+                continue
+            session.add(
+                Source(
+                    id=key,
+                    type=key,
+                    name=name,
+                    interval=interval,
+                    sort=index,
+                    config="{}",
+                    builtin=True,
+                    enabled=True,
+                    visible=True,
+                )
+            )
+            added += 1
+        if added:
+            await session.commit()
+        return added
+
+
+def new_rss_id(url: str) -> str:
+    """由订阅地址生成稳定且可读的源键。"""
+    import hashlib
+
+    digest = hashlib.sha1(url.strip().encode()).hexdigest()[:8]
+    return f"rss:{digest}"
+
+
+__all__ = [
+    "ADAPTERS",
+    "BUILTIN_SEEDS",
+    "BaseSource",
+    "RawNews",
+    "build",
+    "clamp_interval",
+    "new_rss_id",
+    "seed_builtin",
+]

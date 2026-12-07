@@ -1,0 +1,15 @@
+# 本地虚拟环境与运行产物不进镜像
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 数据卷由 compose 挂载，不打包
+data/
+*.db
+*.db-journal
+*.db-wal
+
+.env
+.pytest_cache/
+.ruff_cache/

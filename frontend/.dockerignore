@@ -1,0 +1,11 @@
+# 依赖在镜像内重装，本地 node_modules 体积大且平台不匹配，必须排除
+node_modules/
+
+# 构建产物在镜像内重新生成
+dist/
+.vite/
+*.tsbuildinfo
+
+.env
+*.log
+.DS_Store
