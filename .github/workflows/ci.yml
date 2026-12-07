@@ -43,8 +43,10 @@ jobs:
 
       - name: 安装 pnpm
         uses: pnpm/action-setup@v4
-        # 不指定版本，读 package.json 的 packageManager 字段，
-        # 保证 CI 与本地、与镜像构建用的是同一个 pnpm 版本
+        with:
+          # 前端工程在子目录，默认只读仓库根目录的 package.json，
+          # 不指路径会报 "No pnpm version is specified"
+          package_json_file: frontend/package.json
 
       - name: 安装 Node
         uses: actions/setup-node@v4
