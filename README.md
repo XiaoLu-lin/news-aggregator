@@ -40,11 +40,26 @@
 | 时报快讯 | 人民财讯，JSON 接口需 `X-Requested-With` 头 |
 | 韭研社 | SSR + `window.__NUXT__`，用 quickjs 在进程内还原 |
 
-**RSS 通道（2 个已接入）**
+**RSS 通道（2 个预置）**
 
-美联储、彭博市场。任何返回 RSS / Atom 的地址都能接——不支持普通网页和 JSON API，因为那需要各自的字段映射或签名。
+| 源 | 默认状态 | 说明 |
+|---|---|---|
+| 美联储 | 启用 | 官方新闻稿 RSS，每 10 分钟拉一次 |
+| 彭博市场 | **停用** | 国内需代理才能访问，没有代理时开启会一直失败 |
+
+任何返回 RSS / Atom 的地址都能接——不支持普通网页和 JSON API，因为那需要各自的字段映射或签名。
 
 ## 快速开始
+
+### 前置要求
+
+- **Python ≥ 3.11** 与 [uv](https://docs.astral.sh/uv/)
+- **Node ≥ 20** 与 pnpm 9（`package.json` 里已声明 `packageManager`，corepack 会自动对齐）
+- **C 编译器**：韭研社源依赖 `quickjs`，它是 C 扩展、没有预编译包，安装时必须现场编译
+  - macOS：`xcode-select --install`
+  - Debian/Ubuntu：`apt install build-essential`
+
+  不装编译器的话 `uv sync` 会在编译 quickjs 这一步失败。
 
 ### Docker（推荐）
 

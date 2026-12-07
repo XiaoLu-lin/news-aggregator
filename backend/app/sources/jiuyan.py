@@ -18,7 +18,6 @@ import re
 from datetime import datetime, timedelta, timezone
 
 import httpx
-import quickjs
 
 from .base import BaseSource, RawNews
 
@@ -79,6 +78,10 @@ class JiuyanSource(BaseSource):
         segment = html[match.start():end].rstrip().rstrip(";")
 
         try:
+            # 延迟导入：quickjs 是 C 扩展，某些平台装不上或加载失败时，
+            # 只让这一个源失效，不至于整个应用起不来
+            import quickjs
+
             ctx = quickjs.Context()
             raw = ctx.eval(
                 "var window={};var document={};"
@@ -86,6 +89,8 @@ class JiuyanSource(BaseSource):
                 + ";JSON.stringify(window.__NUXT__.data[0].list)"
             )
             rows = json.loads(raw)
+        except ImportError as exc:
+            raise RuntimeError("缺少 quickjs，无法解析韭研社页面（需 pip/uv 安装）") from exc
         except Exception as exc:  # noqa: BLE001 - 站点改版会落到这里
             raise RuntimeError(f"还原 __NUXT__ 失败：{exc}") from exc
 

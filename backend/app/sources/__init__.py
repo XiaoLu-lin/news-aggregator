@@ -54,6 +54,15 @@ BUILTIN_SEEDS: list[tuple[str, str, float]] = [
     ("jiuyan", "韭研社", 90.0),
 ]
 
+#: 预置的 RSS 订阅：(显示名, 订阅地址, 默认间隔, 是否默认启用)
+#: 源键由地址哈希生成，与界面里手动添加同一条地址得到的是同一个键，
+#: 所以已经加过的人不会被重复插入。
+RSS_SEEDS: list[tuple[str, str, float, bool]] = [
+    ("美联储", "https://www.federalreserve.gov/feeds/press_all.xml", 600.0, True),
+    # 彭博在国内直连不可达，没有代理的用户一开就会红，所以默认停用
+    ("彭博市场", "https://feeds.bloomberg.com/markets/news.rss", 300.0, False),
+]
+
 MAX_INTERVAL = 3600.0
 
 
@@ -110,9 +119,10 @@ def build(row: Source) -> BaseSource:
 
 
 async def seed_builtin() -> int:
-    """把内置源写进 sources 表（幂等，已存在的跳过）。
+    """把内置源与预置订阅写进 sources 表（幂等，已存在的跳过）。
 
     只插入缺失的行，绝不覆盖用户改过的配置，也不碰已有历史数据。
+    预置订阅用地址哈希做键，所以手动加过同一地址的人不会被重复插入。
 
     Returns:
         本次新插入的行数。
@@ -120,6 +130,7 @@ async def seed_builtin() -> int:
     async with SessionLocal() as session:
         existing = set((await session.execute(select(Source.id))).scalars())
         added = 0
+
         for index, (key, name, interval) in enumerate(BUILTIN_SEEDS):
             if key in existing:
                 continue
@@ -137,6 +148,26 @@ async def seed_builtin() -> int:
                 )
             )
             added += 1
+
+        for offset, (name, url, interval, enabled) in enumerate(RSS_SEEDS):
+            key = new_rss_id(url)
+            if key in existing:
+                continue
+            session.add(
+                Source(
+                    id=key,
+                    type="rss",
+                    name=name,
+                    interval=clamp_interval("rss", interval),
+                    sort=len(BUILTIN_SEEDS) + offset,
+                    config=json.dumps({"url": url}, ensure_ascii=False),
+                    builtin=True,
+                    enabled=enabled,
+                    visible=enabled,
+                )
+            )
+            added += 1
+
         if added:
             await session.commit()
         return added
@@ -153,6 +184,7 @@ def new_rss_id(url: str) -> str:
 __all__ = [
     "ADAPTERS",
     "BUILTIN_SEEDS",
+    "RSS_SEEDS",
     "BaseSource",
     "RawNews",
     "build",
