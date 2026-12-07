@@ -43,8 +43,8 @@ jobs:
 
       - name: 安装 pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 9
+        # 不指定版本，读 package.json 的 packageManager 字段，
+        # 保证 CI 与本地、与镜像构建用的是同一个 pnpm 版本
 
       - name: 安装 Node
         uses: actions/setup-node@v4
