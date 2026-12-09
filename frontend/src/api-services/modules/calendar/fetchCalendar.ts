@@ -8,7 +8,7 @@ interface ReqParams {
 
 /** 拉取财经日历事件清单。 */
 export function fetch(params: ReqParams) {
-  return request.get<ApiResponse<Calendar.CalendarDetail>>('/api/calendar', {
+  return request.get<GlobalResponse<Calendar.CalendarDetail>>('/api/calendar', {
     query: {
       range: params.range,
       refresh: params.refresh ? 'true' : undefined,

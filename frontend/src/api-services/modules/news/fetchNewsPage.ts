@@ -11,7 +11,7 @@ interface ReqParams {
 
 /** 分页拉取快讯。before 传上一页的 next 游标，不传取最新一页。 */
 export function fetch(params: ReqParams) {
-  return request.get<ApiResponse<News.PageDetail>>('/api/news', {
+  return request.get<GlobalResponse<News.PageDetail>>('/api/news', {
     query: {
       limit: params.limit ?? 30,
       before: params.before,

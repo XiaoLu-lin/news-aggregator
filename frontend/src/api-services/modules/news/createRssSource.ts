@@ -8,5 +8,5 @@ interface ReqParams {
 
 /** 新增一个 RSS / Atom 订阅源。 */
 export function fetch(params: ReqParams) {
-  return request.post<ApiResponse<News.SourceItem>>('/api/sources', { data: params })
+  return request.post<GlobalResponse<News.SourceItem>>('/api/sources', { data: params })
 }

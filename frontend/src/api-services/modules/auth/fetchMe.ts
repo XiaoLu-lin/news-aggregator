@@ -6,7 +6,7 @@ import { request } from '@/utils/request'
  * 所以显式关闭错误提示。
  */
 export function fetch() {
-  return request.get<ApiResponse<Auth.UserDetail>>('/api/auth/me', undefined, {
+  return request.get<GlobalResponse<Auth.UserDetail>>('/api/auth/me', undefined, {
     showMessage: false,
   })
 }

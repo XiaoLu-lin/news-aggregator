@@ -2,16 +2,22 @@ import axios, { type AxiosError } from 'axios'
 import { toast } from 'sonner'
 import { Fetch } from './fetch'
 
+const HTTP_UNAUTHORIZED = 401
+
 /**
  * 全局 request 实例。
  *
  * - 走 Vite 代理（/api → 8000），生产由 Nginx 反代，路径保持一致
  * - withCredentials：httpOnly cookie 承载登录态，跨域也要带上
  * - cacheRequest：相同请求自动取消前一个，避免搜索防抖时的竞态
- * - beforeResponse：code !== 0 统一 toast.error(msg) 并 reject
+ * - beforeResponse：**业务失败（success=false）走正常响应，统一弹窗并中断**
  *
- * SSE（/events）走 EventSource 直连，不经过这里——EventSource 无法自定义
- * 拦截器，也不该被 JSON 包裹。
+ * HTTP 层与业务层分离：后端除认证失效外都用 HTTP 200，
+ * 业务成功失败靠响应体的 success 判断。这样 axios 都会进 beforeResponse，
+ * 能统一拿到 alertMsg 弹窗，而不是掉进 responseError 只显示
+ * "Request failed with status code 422"。
+ *
+ * SSE（/events）走 EventSource 直连，不经过这里。
  */
 function filterEmptyFields(obj: Record<string, unknown>): Record<string, unknown> {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj
@@ -33,28 +39,37 @@ export const request = new Fetch({
   },
 
   beforeResponse(response) {
-    const res = response.data as ApiResponse<unknown>
+    const res = response.data as GlobalResponse<unknown>
 
-    // 后端异常处理器统一输出 {code,msg,data:null}
-    if (res?.code !== undefined && res.code !== 0) {
-      const errMsg = res.msg || '请求失败'
-      if ((response.config as { otherOptions?: { showMessage?: boolean } })?.otherOptions?.showMessage !== false) {
+    // 兼容非包裹响应（如 /healthz）：没有 success 字段就原样放行
+    if (res === null || typeof res !== 'object' || typeof res.success !== 'boolean') {
+      return response
+    }
+
+    // 无权限（业务码 300）：业务上视为失败，弹窗并中断
+    // 真实 401 走 responseError，由路由守卫跳登录页
+    if (!res.success) {
+      const errMsg = res.alertMsg || '请求失败'
+      const showMessage = (
+        response.config as { otherOptions?: { showMessage?: boolean } }
+      )?.otherOptions?.showMessage
+      if (showMessage !== false) {
         toast.error(errMsg)
       }
-      // 抛成普通对象，调用方 catch 后统一从 .message 取文案
+      // 抛成普通对象，调用方 catch 后从 .message 取到的是中文业务提示
       return Promise.reject(new Error(errMsg))
     }
+
     return response
   },
 
   responseError(error: AxiosError) {
-    // 取消的请求不提示（请求去重或组件卸载）
     if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
       return Promise.reject(error)
     }
 
-    // 401：未登录是正常态，路由守卫会跳登录页，不弹 toast 打扰
-    if (error.response?.status === 401) {
+    // 401：未登录是正常态，路由守卫跳登录页，不弹 toast 打扰
+    if (error.response?.status === HTTP_UNAUTHORIZED) {
       return Promise.reject(error)
     }
 
@@ -63,8 +78,9 @@ export const request = new Fetch({
       return Promise.reject(error)
     }
 
-    const payload = error.response?.data as ApiResponse<unknown> | undefined
-    const errMsg = payload?.msg || error.message || '网络错误'
+    // 非 200 的 HTTP 错误（如 500）：后端异常处理器没兜住的情况
+    const payload = error.response?.data as GlobalResponse<unknown> | undefined
+    const errMsg = payload?.alertMsg || error.message || '网络错误'
     toast.error(errMsg)
     return Promise.reject(error)
   },

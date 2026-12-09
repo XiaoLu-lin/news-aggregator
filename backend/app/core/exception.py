@@ -1,106 +1,149 @@
 """应用异常基类与统一响应格式。
 
-所有 HTTP 接口（除 SSE 与 healthz）统一返回 ``{code, msg, data}``：
-- code=0 成功，data 为业务数据；
-- code 非 0 失败，msg 是给用户看的中文提示，data 为 null。
+所有 HTTP 接口（除 SSE 与 healthz）统一返回 skill 约定的 ``GlobalResponse``：
 
-路由层只抛 ApplicationError 及其子类、或用 ok() 包成功结果，
-响应格式由这里统一决定，不用每个端点各自拼结构。
+    {
+      "success": bool,     # 业务是否成功——前端据此判断是否继续往下走
+      "data": T | None,    # 业务数据
+      "alertMsg": str,     # 给用户看的提示，失败时前端弹窗展示
+      "statusCode": int,   # 200 成功 / 300 无权限 / 400 校验失败 / ...
+      "errorMsg": str?,    # 系统错误（调试用）
+      "traceLogId": str?   # 追踪号
+    }
+
+关键约定：**业务失败用 HTTP 200 + success=false**，让 axios 走正常响应
+拦截器（beforeResponse）统一弹窗；只有未登录（401）用真实 HTTP 状态码——
+EventSource 读不到响应体，只能靠 HTTP 状态判断认证失效。
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-# ---------------------------------------------------------------------------
-# 数字错误码。分段便于前端按区间处理（如 1002 统一跳登录）。
-# ---------------------------------------------------------------------------
-CODE_OK = 0
-CODE_BAD_REQUEST = 1001
-CODE_UNAUTHORIZED = 1002
-CODE_FORBIDDEN = 1003
-CODE_NOT_FOUND = 1004
-CODE_CONFLICT = 1005
-CODE_VALIDATION = 1006
-CODE_UPSTREAM = 2001
-CODE_INTERNAL = 5000
+# 业务状态码（写进响应体的 statusCode）
+STATUS_OK = 200
+STATUS_NO_PERMISSION = 300
+STATUS_BAD_REQUEST = 400
+STATUS_UNAUTHORIZED = 401
+STATUS_FORBIDDEN = 403
+STATUS_NOT_FOUND = 404
+STATUS_CONFLICT = 409
+STATUS_VALIDATION = 400
+STATUS_UPSTREAM = 502
+
+# 真实 HTTP 状态码：只有认证失效用 401，其余业务失败一律 200
+HTTP_OK = 200
+HTTP_UNAUTHORIZED = 401
 
 
-def ok(data: Any = None) -> dict[str, Any]:
+def _trace_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def ok(data: Any = None, *, status_code: int = STATUS_OK) -> dict[str, Any]:
     """构造成功响应。"""
-    return {"code": CODE_OK, "msg": "ok", "data": data}
+    return {
+        "success": True,
+        "data": data,
+        "alertMsg": "",
+        "statusCode": status_code,
+    }
 
 
-def fail(code: int, msg: str) -> dict[str, Any]:
-    """构造失败响应（异常处理器用）。"""
-    return {"code": code, "msg": msg, "data": None}
+def fail(
+    alert_msg: str,
+    *,
+    status_code: int = STATUS_BAD_REQUEST,
+    error_msg: str | None = None,
+) -> dict[str, Any]:
+    """构造失败响应（异常处理器用）。
+
+    Args:
+        alert_msg: 给用户看的中文提示，前端弹窗展示。
+        status_code: 业务状态码，写进 statusCode。
+        error_msg: 供调试的系统错误信息，不展示给用户。
+    """
+    payload: dict[str, Any] = {
+        "success": False,
+        "data": None,
+        "alertMsg": alert_msg,
+        "statusCode": status_code,
+        "traceLogId": _trace_id(),
+    }
+    if error_msg:
+        payload["errorMsg"] = error_msg
+    return payload
 
 
 class ApplicationError(Exception):
     """业务异常基类。
 
     Attributes:
-        message: 给用户看的提示。
-        status_code: HTTP 状态码。
-        code: 数字错误码。
+        message: 给用户看的提示（alertMsg）。
+        status_code: 业务状态码（响应体 statusCode）。
+        http_status: 真实 HTTP 状态码，默认 200；认证失效子类设为 401。
     """
 
     def __init__(
-        self, message: str, *, status_code: int = 400, code: int = CODE_BAD_REQUEST
+        self,
+        message: str,
+        *,
+        status_code: int = STATUS_BAD_REQUEST,
+        http_status: int = HTTP_OK,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
-        self.code = code
-
-
-class NotFoundError(ApplicationError):
-    """资源不存在。"""
-
-    def __init__(self, message: str, *, code: int = CODE_NOT_FOUND) -> None:
-        super().__init__(message, status_code=404, code=code)
-
-
-class ConflictError(ApplicationError):
-    """与现有状态冲突，例如重复添加同一个订阅地址。"""
-
-    def __init__(self, message: str, *, code: int = CODE_CONFLICT) -> None:
-        super().__init__(message, status_code=409, code=code)
+        self.http_status = http_status
 
 
 class BadRequestError(ApplicationError):
     """请求参数合法但语义不成立。"""
 
-    def __init__(self, message: str, *, code: int = CODE_BAD_REQUEST) -> None:
-        super().__init__(message, status_code=400, code=code)
+    def __init__(self, message: str, *, status_code: int = STATUS_BAD_REQUEST) -> None:
+        super().__init__(message, status_code=status_code)
+
+
+class NotFoundError(ApplicationError):
+    """资源不存在。"""
+
+    def __init__(self, message: str, *, status_code: int = STATUS_NOT_FOUND) -> None:
+        super().__init__(message, status_code=status_code)
+
+
+class ConflictError(ApplicationError):
+    """与现有状态冲突，例如重复添加同一个订阅地址。"""
+
+    def __init__(self, message: str, *, status_code: int = STATUS_CONFLICT) -> None:
+        super().__init__(message, status_code=status_code)
 
 
 class UnauthorizedError(ApplicationError):
-    """未登录或登录态失效。"""
+    """未登录或登录态失效。HTTP 也用 401，让 EventSource 能感知。"""
 
-    def __init__(self, message: str, *, code: int = CODE_UNAUTHORIZED) -> None:
-        super().__init__(message, status_code=401, code=code)
+    def __init__(self, message: str, *, status_code: int = STATUS_UNAUTHORIZED) -> None:
+        super().__init__(message, status_code=status_code, http_status=HTTP_UNAUTHORIZED)
 
 
 class ForbiddenError(ApplicationError):
-    """已登录但无权限。"""
+    """已登录但无权限。业务码 300，前端拦截器据此跳转/提示。"""
 
-    def __init__(self, message: str, *, code: int = CODE_FORBIDDEN) -> None:
-        super().__init__(message, status_code=403, code=code)
+    def __init__(self, message: str, *, status_code: int = STATUS_NO_PERMISSION) -> None:
+        super().__init__(message, status_code=status_code)
 
 
 class UpstreamError(ApplicationError):
     """上游源站不可用或返回异常。"""
 
-    def __init__(self, message: str, *, code: int = CODE_UPSTREAM) -> None:
-        super().__init__(message, status_code=502, code=code)
+    def __init__(self, message: str, *, status_code: int = STATUS_UPSTREAM) -> None:
+        super().__init__(message, status_code=status_code)
 
 
-# 请求体字段名 -> 中文标签。只映射用户会在表单里看到的字段，
-# 没登记的字段回退到原名，不至于变成空白。
+# 请求体字段名 -> 中文标签
 _FIELD_LABELS: dict[str, str] = {
     "username": "用户名",
     "password": "密码",
@@ -109,8 +152,7 @@ _FIELD_LABELS: dict[str, str] = {
     "interval": "刷新间隔",
 }
 
-# Pydantic 校验错误 type -> 中文模板。ctx 提供 min_length / max_length 等参数。
-# 没登记的 type 回退到 Pydantic 的英文 msg，至少比 [object Object] 可读。
+# Pydantic 校验错误 type -> 中文模板
 _TYPE_TEMPLATES: dict[str, str] = {
     "string_too_short": "{field}至少需要 {min_length} 位",
     "string_too_long": "{field}最多 {max_length} 位",
@@ -124,7 +166,6 @@ _TYPE_TEMPLATES: dict[str, str] = {
 
 
 def _format_validation_error(err: dict[str, Any]) -> str:
-    """把单个 Pydantic 错误转成一句中文。"""
     loc = err.get("loc") or ()
     field_raw = str(loc[-1]) if loc else "参数"
     field = _FIELD_LABELS.get(field_raw, field_raw)
@@ -136,46 +177,49 @@ def _format_validation_error(err: dict[str, Any]) -> str:
             return template.format(field=field, **ctx)
         except (KeyError, IndexError):
             pass
-    msg = str(err.get("msg", "参数无效"))
-    return f"{field}：{msg}"
+    return f"{field}：{err.get('msg', '参数无效')}"
 
 
 def validation_error_detail(errors: list[dict[str, Any]]) -> str:
-    """把 422 的错误数组压成一句给普通用户看的中文提示。"""
+    """把 422 的错误数组压成一句中文提示。"""
     if not errors:
         return "请求参数无效"
     return _format_validation_error(errors[0])
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """把各类异常映射成统一的 ``{code,msg,data}`` JSON。
+    """把各类异常映射成统一 JSON。
 
-    未捕获的异常仍交给框架回 500，堆栈不泄露给调用方但会被日志记录。
+    业务异常一律 HTTP 200 + success=false，走前端 beforeResponse 弹窗；
+    只有 UnauthorizedError 用 HTTP 401（EventSource 依赖真实状态码）。
     """
 
     @app.exception_handler(ApplicationError)
     async def _handle_application_error(_: Request, exc: ApplicationError) -> JSONResponse:
         return JSONResponse(
-            status_code=exc.status_code,
-            content=fail(exc.code, exc.message),
+            status_code=exc.http_status,
+            content=fail(exc.message, status_code=exc.status_code),
         )
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         msg = validation_error_detail(exc.errors())
-        return JSONResponse(status_code=422, content=fail(CODE_VALIDATION, msg))
+        return JSONResponse(
+            status_code=HTTP_OK,
+            content=fail(msg, status_code=STATUS_VALIDATION),
+        )
 
 
 __all__ = [
-    "CODE_OK",
-    "CODE_BAD_REQUEST",
-    "CODE_UNAUTHORIZED",
-    "CODE_FORBIDDEN",
-    "CODE_NOT_FOUND",
-    "CODE_CONFLICT",
-    "CODE_VALIDATION",
-    "CODE_UPSTREAM",
-    "CODE_INTERNAL",
+    "STATUS_OK",
+    "STATUS_NO_PERMISSION",
+    "STATUS_BAD_REQUEST",
+    "STATUS_UNAUTHORIZED",
+    "STATUS_FORBIDDEN",
+    "STATUS_NOT_FOUND",
+    "STATUS_CONFLICT",
+    "STATUS_VALIDATION",
+    "STATUS_UPSTREAM",
     "ok",
     "fail",
     "ApplicationError",
