@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/sheet'
 import { deleteSource, patchSource } from '@/service'
 import type { SourceInfo } from '@/types'
+import { AddSourceForm } from './AddSourceForm'
 import { SourceItem } from './SourceItem'
 
 interface Props {
@@ -75,6 +76,8 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
         </SheetHeader>
 
         <SheetBody>
+          <AddSourceForm onAdded={onChanged} notify={notify} />
+
           {sources.map((source) => (
             <SourceItem
               key={source.key}
