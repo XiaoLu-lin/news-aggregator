@@ -202,11 +202,17 @@ def test_fetch_events_reports_source_failure():
 
 
 def _ok_payload() -> dict:
+    """构造「今天就有一条事件」的成功响应。
+
+    事件日期必须取当天：日历接口会按 date_window 过滤区间，写死某一天会让
+    测试在第二天自动失败——这正是它之前潜伏的问题（12-08 写的，12-09 就挂了）。
+    """
+    today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
     return {
         "success": True,
         "result": {
             "pages": 1,
-            "data": [row("2026-12-08 09:00:00", "示例事件", code="c1")],
+            "data": [row(f"{today} 09:00:00", "示例事件", code="c1")],
         },
     }
 

@@ -20,6 +20,7 @@ from .chinastarmarket import ChinastarmarketSource
 from .cls import ClsSource
 from .eastmoney import EastMoneySource
 from .gelonghui import GelonghuiSource
+from .jin10 import Jin10Source
 from .jiuyan import JiuyanSource
 from .rss import RssSource
 from .sina import SinaSource
@@ -29,6 +30,7 @@ from .wscn import WscnSource
 
 #: 类型 -> 适配器类。内置源的类型名与它的 key 同名。
 ADAPTERS: dict[str, type[BaseSource]] = {
+    "jin10": Jin10Source,
     "cls": ClsSource,
     "eastmoney": EastMoneySource,
     "sina": SinaSource,
@@ -41,17 +43,22 @@ ADAPTERS: dict[str, type[BaseSource]] = {
     "rss": RssSource,
 }
 
-#: 首次启动时写入的来源种子：(key, 显示名, 默认间隔)
-BUILTIN_SEEDS: list[tuple[str, str, float]] = [
-    ("cls", "财联社", 12.0),
-    ("eastmoney", "东方财富", 25.0),
-    ("sina", "新浪财经", 30.0),
-    ("ths", "同花顺", 30.0),
-    ("wscn", "华尔街见闻", 30.0),
-    ("gelonghui", "格隆汇", 40.0),
-    ("chinastarmarket", "科创板日报", 45.0),
-    ("stcn", "时报快讯", 30.0),
-    ("jiuyan", "韭研社", 90.0),
+#: 首次启动时写入的来源种子：(key, 显示名, 默认间隔, 排序值)
+#:
+#: sort 这里写死而不是用列表下标：金十要排在筛选列表最上面（-1），
+#: 而 seed_builtin 只插入缺失行、不覆盖已有行——只有负数才能让老库里
+#: 新插入的金十稳定压过 cls 的 0，不用去改别人的 sort。
+BUILTIN_SEEDS: list[tuple[str, str, float, int]] = [
+    ("jin10", "金十数据", 25.0, -1),
+    ("cls", "财联社", 12.0, 0),
+    ("eastmoney", "东方财富", 25.0, 1),
+    ("sina", "新浪财经", 30.0, 2),
+    ("ths", "同花顺", 30.0, 3),
+    ("wscn", "华尔街见闻", 30.0, 4),
+    ("gelonghui", "格隆汇", 40.0, 5),
+    ("chinastarmarket", "科创板日报", 45.0, 6),
+    ("stcn", "时报快讯", 30.0, 7),
+    ("jiuyan", "韭研社", 90.0, 8),
 ]
 
 #: 预置的 RSS 订阅：(显示名, 订阅地址, 默认间隔, 是否默认启用)
@@ -131,7 +138,7 @@ async def seed_builtin() -> int:
         existing = set((await session.execute(select(Source.id))).scalars())
         added = 0
 
-        for index, (key, name, interval) in enumerate(BUILTIN_SEEDS):
+        for key, name, interval, sort in BUILTIN_SEEDS:
             if key in existing:
                 continue
             session.add(
@@ -140,7 +147,7 @@ async def seed_builtin() -> int:
                     type=key,
                     name=name,
                     interval=interval,
-                    sort=index,
+                    sort=sort,
                     config="{}",
                     builtin=True,
                     enabled=True,
