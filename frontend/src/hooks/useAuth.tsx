@@ -6,7 +6,12 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { fetchMe, login as apiLogin, logout as apiLogout, register as apiRegister } from '@/service'
+import {
+  fetchMe as fetchMeApi,
+  login as loginApi,
+  logout as logoutApi,
+  register as registerApi,
+} from '@/api-services/modules/auth'
 import type { UserResponse } from '@/types'
 
 interface AuthValue {
@@ -27,8 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true
-    fetchMe()
-      .then((me) => alive && setUser(me))
+    fetchMeApi
+      .fetch()
+      .then((res) => alive && setUser(res.data.data as UserResponse))
       .catch(() => alive && setUser(null))
       .finally(() => alive && setLoading(false))
     return () => {
@@ -37,18 +43,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signIn = useCallback(async (username: string, password: string): Promise<void> => {
-    await apiLogin(username, password)
+    await loginApi.fetch({ username, password })
     // 接口只回 username，再拉一次 me 拿完整用户信息
-    setUser(await fetchMe())
+    const res = await fetchMeApi.fetch()
+    setUser(res.data.data as UserResponse)
   }, [])
 
   const signUp = useCallback(async (username: string, password: string): Promise<void> => {
-    await apiRegister(username, password)
-    setUser(await fetchMe())
+    await registerApi.fetch({ username, password })
+    const res = await fetchMeApi.fetch()
+    setUser(res.data.data as UserResponse)
   }, [])
 
   const signOut = useCallback(async (): Promise<void> => {
-    await apiLogout()
+    await logoutApi.fetch()
     setUser(null)
   }, [])
 

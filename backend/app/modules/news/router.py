@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
 from ...core.config import settings
+from ...core.exception import ok
 from ..auth.dependencies import get_current_user
 from ..auth.models import User
 from .service import query_news, user_enabled_sources
@@ -31,12 +32,14 @@ async def api_news(
     items, has_more, next_cursor = await query_news(
         limit, srcs or None, important, q, before, allowed_sources=allowed
     )
-    return {
-        "items": items,
-        "count": len(items),
-        "has_more": has_more,
-        "next": next_cursor,
-    }
+    return ok(
+        {
+            "items": items,
+            "count": len(items),
+            "has_more": has_more,
+            "next": next_cursor,
+        }
+    )
 
 
 @router.get("/events")

@@ -17,7 +17,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { deleteSource, patchSource, reorderSources } from '@/service'
+import {
+  deleteSource,
+  patchSource,
+  reorderSources,
+} from '@/api-services/modules/news'
 import type { SourceInfo } from '@/types'
 import { AddSourceForm } from './AddSourceForm'
 import { SourceItem } from './SourceItem'
@@ -53,7 +57,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
     const to = sources.findIndex((s) => s.key === over.id)
     if (from < 0 || to < 0) return
     try {
-      await reorderSources(arrayMove(sources, from, to).map((s) => s.key))
+      await reorderSources.fetch({ keys: arrayMove(sources, from, to).map((s) => s.key) })
       await onChanged()
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err))
@@ -65,7 +69,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
     setBusy(source.key)
     try {
       // 采集与显示始终保持一致：使用者只需要「这个源要不要」
-      await patchSource(source.key, { enabled: next, visible: next })
+      await patchSource.fetch({ key: source.key, enabled: next, visible: next })
       await onChanged()
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err))
@@ -80,7 +84,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
     }
     setBusy(source.key)
     try {
-      await deleteSource(source.key)
+      await deleteSource.fetch({ key: source.key })
       await onChanged()
       notify(`已删除「${source.name}」`)
     } catch (err) {

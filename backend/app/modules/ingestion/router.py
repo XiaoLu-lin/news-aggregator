@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from ...core.exception import BadRequestError, ConflictError, NotFoundError
+from ...core.exception import BadRequestError, ConflictError, NotFoundError, ok
 from ...infra.database import SessionLocal
 from ..auth.dependencies import get_current_user
 from ..auth.models import User
@@ -110,11 +110,13 @@ async def api_sources(request: Request, current: User = Depends(get_current_user
                 )
             ).scalars()
         )
-    return {
-        "items": [_source_dict(r, running) for r in rows],
-        "types": sorted(registry.ADAPTERS),
-        "subscribers": request.app.state.hub.subscriber_count,
-    }
+    return ok(
+        {
+            "items": [_source_dict(r, running) for r in rows],
+            "types": sorted(registry.ADAPTERS),
+            "subscribers": request.app.state.hub.subscriber_count,
+        }
+    )
 
 
 @router.patch("/api/sources/{key}")
@@ -172,7 +174,7 @@ async def patch_source(
         await manager.sync(key)
 
     snapshot["running"] = registry.source_key(row) in set(manager.running)
-    return snapshot
+    return ok(snapshot)
 
 
 @router.post("/api/sources")
@@ -217,7 +219,7 @@ async def create_source(
     if row.enabled:
         await manager.sync(key)
         snapshot["running"] = registry.source_key(row) in set(manager.running)
-    return snapshot
+    return ok(snapshot)
 
 
 @router.put("/api/sources/order")
@@ -242,7 +244,7 @@ async def reorder_sources(
                         row.sort = index
                         break
         await session.commit()
-    return {"ok": True}
+    return ok(None)
 
 
 @router.delete("/api/sources/{key}")
@@ -271,7 +273,7 @@ async def delete_source(
         await session.commit()
 
     await manager.sync(key)
-    return {"deleted": key, "notice": "历史快讯已保留，重新添加同一地址可继续看到"}
+    return ok({"deleted": key, "notice": "历史快讯已保留，重新添加同一地址可继续看到"})
 
 
 @router.get("/api/rss/preview")
@@ -289,15 +291,18 @@ async def rss_preview(request: Request, url: str = Query(min_length=8)) -> dict[
         async with asyncio.timeout(20):
             items = await probe.fetch(request.app.state.manager.client)
     except Exception as exc:  # noqa: BLE001 - 预览失败要把原因原样给用户看
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "items": []}
+        # 试抓失败是正常的探测结果，不是系统错误，包在 data 里由界面判断
+        return ok({"ok": False, "error": f"{type(exc).__name__}: {exc}", "items": []})
 
-    return {
-        "ok": True,
-        "count": len(items),
-        "items": [
-            {"title": it.title, "ctime": it.ctime, "url": it.url} for it in items[:3]
-        ],
-    }
+    return ok(
+        {
+            "ok": True,
+            "count": len(items),
+            "items": [
+                {"title": it.title, "ctime": it.ctime, "url": it.url} for it in items[:3]
+            ],
+        }
+    )
 
 
 def degraded_keys(sources: dict[str, Any]) -> list[str]:

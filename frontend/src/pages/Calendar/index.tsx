@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { CalendarTimeline } from '@/components/CalendarTimeline'
 import { EmptyState } from '@/components/EmptyState'
 import { cn } from '@/lib/utils'
-import { fetchCalendar } from '@/service'
+import { fetchCalendar } from '@/api-services/modules/calendar'
 import type { CalendarData, CalendarDay } from '@/types'
 import { fmtTime } from '@/utils'
 
@@ -57,7 +57,8 @@ export function CalendarPage() {
     setLoading(true)
     setError(null)
     try {
-      setData(await fetchCalendar('week', { refresh }))
+      const res = await fetchCalendar.fetch({ range: 'week', refresh })
+      setData(res.data.data as CalendarData)
     } catch (err) {
       setError(err instanceof Error ? err.message : '财经日历加载失败')
     } finally {

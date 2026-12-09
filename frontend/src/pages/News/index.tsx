@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { fetchSources } from '@/service'
+import { fetchSources } from '@/api-services/modules/news'
 import { ConnIndicator } from '@/components/ConnIndicator'
 import { EmptyState } from '@/components/EmptyState'
 import { NewsCard } from '@/components/NewsCard'
@@ -79,7 +79,8 @@ export function NewsPage() {
 
   const loadSources = useCallback(async (): Promise<void> => {
     try {
-      setSources(await fetchSources())
+      const res = await fetchSources.fetch()
+      setSources(res.data.data?.items ?? [])
     } catch {
       // 后端抖动时保留上一次的源列表，不要把界面清空
     }

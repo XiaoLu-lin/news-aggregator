@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchNewsPage } from '@/service'
+import { fetchNewsPage } from '@/api-services/modules/news'
 import type { NewsItem } from '@/types'
 
 interface Options {
@@ -70,15 +70,17 @@ export function useNewsFeed({
       }
 
       try {
-        const page = await fetchNewsPage({
+        const res = await fetchNewsPage.fetch({
           limit: pageSize,
           before,
           q: keyword || undefined,
           important,
           source,
         })
+        const page = res.data.data
         // 期间又发起了新请求（改关键词等），这次结果直接丢弃
         if (rid !== reqIdRef.current) return
+        if (!page) throw new Error('快讯响应缺少 data')
 
         cursorRef.current = page.next
         setHasMore(page.has_more)

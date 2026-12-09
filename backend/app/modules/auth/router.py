@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Response
 
 from ...core.config import settings
-from ...core.exception import UnauthorizedError
+from ...core.exception import UnauthorizedError, ok
 from ...core.security import create_access_token
 from ...infra.database import SessionLocal
 from ..ingestion.models import Source
@@ -35,8 +35,8 @@ def _set_token_cookie(response: Response, token: str) -> None:
     )
 
 
-@router.post("/api/auth/register", response_model=TokenResponse)
-async def register(body: RegisterRequest, response: Response) -> TokenResponse:
+@router.post("/api/auth/register")
+async def register(body: RegisterRequest, response: Response) -> dict[str, object]:
     """注册即登录：建号后直接下发 cookie 并返回用户信息。"""
     async with SessionLocal() as session:
         user = await service.register(session, body.username, body.password)
@@ -45,11 +45,11 @@ async def register(body: RegisterRequest, response: Response) -> TokenResponse:
     await seed_builtin(user.id)
     token = create_access_token(user.id)
     _set_token_cookie(response, token)
-    return TokenResponse(access_token=token, username=user.username)
+    return ok(TokenResponse(access_token=token, username=user.username).model_dump())
 
 
-@router.post("/api/auth/login", response_model=TokenResponse)
-async def login(body: LoginRequest, response: Response) -> TokenResponse:
+@router.post("/api/auth/login")
+async def login(body: LoginRequest, response: Response) -> dict[str, object]:
     """用户名 + 密码登录，成功后下发 cookie。"""
     async with SessionLocal() as session:
         user = await service.authenticate(session, body.username, body.password)
@@ -69,17 +69,17 @@ async def login(body: LoginRequest, response: Response) -> TokenResponse:
 
     token = create_access_token(user.id)
     _set_token_cookie(response, token)
-    return TokenResponse(access_token=token, username=user.username)
+    return ok(TokenResponse(access_token=token, username=user.username).model_dump())
 
 
 @router.post("/api/auth/logout")
-async def logout(response: Response) -> dict[str, str]:
+async def logout(response: Response) -> dict[str, object]:
     """清除登录 cookie。不需要登录态也能调用（幂等）。"""
     response.delete_cookie("access_token", path="/")
-    return {"detail": "已退出登录"}
+    return ok(None)
 
 
-@router.get("/api/auth/me", response_model=UserResponse)
-async def me(current: User = Depends(get_current_user)) -> UserResponse:
+@router.get("/api/auth/me")
+async def me(current: User = Depends(get_current_user)) -> dict[str, object]:
     """返回当前登录用户，前端刷新页面时用 cookie 恢复登录态。"""
-    return UserResponse.model_validate(current)
+    return ok(UserResponse.model_validate(current).model_dump())
