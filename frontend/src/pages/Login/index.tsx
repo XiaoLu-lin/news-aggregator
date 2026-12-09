@@ -31,7 +31,6 @@ export function LoginPage() {
     <div className="flex min-h-dvh items-center justify-center px-6">
       <Card className="w-full max-w-sm p-6">
         <h1 className="text-lg font-semibold text-foreground">登录</h1>
-        <p className="mt-1 text-xs text-text-3">登录后可查看你的快讯和财经日历</p>
 
         <form onSubmit={(ev) => void submit(ev)} className="mt-5 space-y-3">
           <Input
