@@ -10,9 +10,9 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { deleteSource, patchSource } from '../api'
-import type { SourceInfo } from '../types'
-import { SOURCE_COLORS, sourceStatus } from '../utils'
+import { deleteSource, patchSource } from '@/service'
+import type { SourceInfo } from '@/types'
+import { SOURCE_COLORS, sourceStatus } from '@/lib/source'
 
 interface Props {
   open: boolean

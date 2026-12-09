@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { fetchCalendar } from '../api'
-import { CalendarTimeline } from '../components/CalendarTimeline'
-import type { CalendarData, CalendarDay, CalendarEvent } from '../types'
-import { fmtTime } from '../utils'
+import { fetchCalendar } from '@/service'
+import { CalendarTimeline } from '@/components/CalendarTimeline'
+import type { CalendarData, CalendarDay, CalendarEvent } from '@/types'
+import { fmtTime } from '@/utils'
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 

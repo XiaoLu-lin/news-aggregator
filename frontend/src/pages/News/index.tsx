@@ -1,16 +1,16 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Toaster, toast } from 'sonner'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { fetchSources } from '../api'
-import { NewsCard } from '../components/NewsCard'
-import { SourceDrawer } from '../components/SourceDrawer'
-import { useEventStream } from '../hooks/useEventStream'
-import { useNewsFeed } from '../hooks/useNewsFeed'
-import type { ConnStatus, SourceInfo } from '../types'
+import { fetchSources } from '@/service'
+import { NewsCard } from '@/components/NewsCard'
+import { SourceDrawer } from '@/components/SourceDrawer'
+import { useEventStream } from '@/hooks/useEventStream'
+import { useNewsFeed } from '@/hooks/useNewsFeed'
+import type { ConnStatus, SourceInfo } from '@/types'
 
 /** 每页条数。太大首屏慢，太小滚动时频繁请求。 */
 const PAGE_SIZE = 30
@@ -313,8 +313,6 @@ export function NewsPage() {
         onChanged={loadSources}
         notify={notify}
       />
-
-      <Toaster position="bottom-center" />
     </>
   )
 }
