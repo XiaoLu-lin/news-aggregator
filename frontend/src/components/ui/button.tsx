@@ -23,10 +23,10 @@ const buttonVariants = cva(
         outline:
           'border border-border bg-background text-muted-foreground hover:border-input hover:text-foreground',
         ghost: 'text-text-3 hover:text-link',
-        soft: 'border border-[#dce6f2] bg-[#f5f9fd] text-ring hover:border-[#b9d3ed] hover:bg-[#e8f1fb]',
+        soft: 'border border-primary/20 bg-primary/5 text-ring hover:border-primary/40 hover:bg-primary/10',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         link: 'text-ring underline-offset-4 hover:underline',
-        nav: 'justify-start rounded-md text-text-2 hover:bg-hover hover:text-foreground data-[active]:bg-[#f1f3f6] data-[active]:font-medium data-[active]:text-foreground',
+        nav: 'justify-start rounded-md text-text-2 hover:bg-muted hover:text-foreground data-[active]:bg-muted data-[active]:font-medium data-[active]:text-foreground',
       },
       size: {
         none: '',

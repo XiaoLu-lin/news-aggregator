@@ -9,9 +9,9 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-muted text-[#6b7280]',
+        default: 'bg-muted text-muted-foreground',
         danger: 'bg-danger-soft text-destructive',
-        verified: 'bg-[#f2effa] text-[#6d4fa8]',
+        verified: 'bg-[#f2effa] text-[#6d4fa8] dark:bg-[#2a2140] dark:text-[#c4b5fd]',
         outline: 'border border-border text-muted-foreground',
       },
     },

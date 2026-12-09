@@ -2,6 +2,9 @@
 /* shadcn 组件的进出场动画（抽屉、弹层）依赖它 */
 @import "tw-animate-css";
 
+/* Tailwind v4 默认没有 dark: 变体，这里声明由根节点的 .dark 类驱动 */
+@custom-variant dark (&:is(.dark *));
+
 /* shadcn 语义变量：值全部取自项目原设计。
    注意 --muted / --accent 在原项目里是「文字灰」「红色」，语义与 shadcn 相反，
    所以旧变量改名成 --text-3 / --danger，把名字让出来。 */
@@ -33,6 +36,35 @@
   --danger: #d13b3b;
   --danger-soft: #fdeceb;
   --hover: #fafbfc;
+}
+
+/* 暗色主题：只覆盖颜色 token，布局与组件结构一个字不改 */
+.dark {
+  --background: #0f1115;
+  --foreground: #e7e9ee;
+  --card: #171a20;
+  --card-foreground: #e7e9ee;
+  --popover: #171a20;
+  --popover-foreground: #e7e9ee;
+  --primary: #e7e9ee;
+  --primary-foreground: #111418;
+  --secondary: #22262e;
+  --secondary-foreground: #e7e9ee;
+  --muted: #22262e;
+  --muted-foreground: #9aa1ac;
+  --accent: #22262e;
+  --accent-foreground: #e7e9ee;
+  --destructive: #e05555;
+  --destructive-foreground: #ffffff;
+  --border: #2a2f38;
+  --input: #343a45;
+  --ring: #6b9bd2;
+
+  --text-2: #a8afba;
+  --text-3: #7a8290;
+  --danger: #e05555;
+  --danger-soft: #3a2020;
+  --hover: #1c2027;
 }
 
 @theme inline {

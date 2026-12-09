@@ -34,3 +34,8 @@ export async function deleteSource(key: string): Promise<{ deleted: string }> {
 export async function previewRss(url: string): Promise<RssPreview> {
   return getJson<RssPreview>(`/api/rss/preview?url=${encodeURIComponent(url)}`)
 }
+
+/** 拖拽排序后一次性提交新的顺序。 */
+export async function reorderSources(keys: string[]): Promise<void> {
+  await send('/api/sources/order', 'PUT', { keys })
+}

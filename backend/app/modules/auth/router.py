@@ -7,6 +7,7 @@ from ...core.config import settings
 from ...core.exception import UnauthorizedError
 from ...core.security import create_access_token
 from ...infra.database import SessionLocal
+from ..ingestion.registry import seed_builtin
 from . import service
 from .dependencies import get_current_user
 from .models import User
@@ -38,6 +39,8 @@ async def register(body: RegisterRequest, response: Response) -> TokenResponse:
     async with SessionLocal() as session:
         user = await service.register(session, body.username, body.password)
         await session.commit()
+    # 新用户要有自己的一份默认源配置，否则进来是空的
+    await seed_builtin(user.id)
     token = create_access_token(user.id)
     _set_token_cookie(response, token)
     return TokenResponse(access_token=token, username=user.username)

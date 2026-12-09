@@ -27,7 +27,7 @@ export function SearchInput({
     <div
       className={cn(
         'flex h-[30px] w-full shrink-0 items-center gap-1.5 rounded-full border border-border',
-        'bg-background px-2.5 text-text-3 transition-colors focus-within:border-[#b9c6d6]',
+        'bg-background px-2.5 text-text-3 transition-colors focus-within:border-ring',
         className,
       )}
     >

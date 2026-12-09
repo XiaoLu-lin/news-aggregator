@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...infra.database import Base
@@ -22,8 +22,12 @@ class Source(Base):
     """一个数据源的配置与运行状态。"""
 
     __tablename__ = "sources"
+    __table_args__ = (Index("ix_sources_user_sort", "user_id", "sort", "id"),)
 
+    # 主键是「用户 id:原始源键」，保证不同用户可以各自配置同名源；
+    # 原始源键由 source_key() 从 id 里取出来，用作 news.source（全局共享一条新闻）
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
     type: Mapped[str] = mapped_column(String(32), index=True)
     name: Mapped[str] = mapped_column(String(64))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)  # 参与采集

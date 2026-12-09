@@ -17,9 +17,9 @@ export function ConnIndicator({ status }: { status: ConnStatus }) {
       <span
         className={cn(
           'size-1.5 shrink-0 rounded-full',
-          status === 'live' && 'animate-pulse bg-[#16a34a]',
+          status === 'live' && 'animate-pulse bg-[#16a34a] dark:bg-[#4ade80]',
           status === 'error' && 'animate-pulse bg-destructive',
-          status === 'connecting' && 'animate-pulse bg-[#d0a215]',
+          status === 'connecting' && 'animate-pulse bg-[#d0a215] dark:bg-[#fbbf24]',
         )}
         aria-hidden="true"
       />

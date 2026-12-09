@@ -24,7 +24,6 @@ from .modules.auth.router import router as auth_router
 from .modules.calendar.router import router as calendar_router
 from .modules.health.router import router as health_router
 from .modules.ingestion.manager import SourceManager
-from .modules.ingestion.registry import seed_builtin
 from .modules.ingestion.router import router as ingestion_router
 from .modules.ingestion.scheduler import new_client
 from .modules.news.retention import retention_loop
@@ -42,9 +41,6 @@ logger = logging.getLogger("news")
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """建表、补内置源、按数据库配置启动采集。"""
     await init_db()
-    seeded = await seed_builtin()
-    if seeded:
-        logger.info("已写入 %d 个内置源配置", seeded)
 
     hub = Hub()
     client = new_client()

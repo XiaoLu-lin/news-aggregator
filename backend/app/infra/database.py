@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
@@ -61,6 +62,17 @@ async def _enable_incremental_vacuum() -> bool:
         return True
 
 
+async def _ensure_sources_user_column(conn: Any) -> None:
+    """给登录前建的库补 sources.user_id 列。
+
+    老库里的 sources 没有归属，值为 NULL；注册时 seed_builtin 会清掉它们，
+    再按用户重建默认配置，避免旧配置被所有用户共用。
+    """
+    columns = await conn.exec_driver_sql("PRAGMA table_info(sources)")
+    if "user_id" not in {row[1] for row in columns.fetchall()}:
+        await conn.exec_driver_sql("ALTER TABLE sources ADD COLUMN user_id VARCHAR(36)")
+
+
 async def init_db() -> None:
     """建表（幂等），交给各模块补自己的历史结构，并启用增量回收。"""
     # 延迟导入：让 SQLAlchemy 注册所有表，同时避免 infra 与 modules 循环引用
@@ -73,6 +85,10 @@ async def init_db() -> None:
         await conn.run_sync(Base.metadata.create_all)
         # create_all 只建不存在的表，已存在表的补列/补索引由各模块自己负责
         await news_schema.ensure_news_columns(conn)
+        await _ensure_sources_user_column(conn)
+        await conn.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_sources_user_sort ON sources (user_id, sort, id)"
+        )
 
     if await _enable_incremental_vacuum():
         logger.info("数据库已启用增量回收（auto_vacuum=INCREMENTAL）")

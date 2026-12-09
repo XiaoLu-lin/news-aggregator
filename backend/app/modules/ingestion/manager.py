@@ -3,6 +3,9 @@
 改造前：main.py 里一次性 create_task 六个写死的源，改配置必须重启容器。
 改造后：配置即事实。新增源、停用源、调间隔，都只动 sources 表，
        然后让 manager 把对应协程重建一次，进程不重启、SSE 连接不断。
+
+按用户隔离后：每个用户有自己的 sources 行，但 news 表全局只有一份。
+所以采集按「原始源键」去重——同一源被多个用户配置时只抓一次。
 """
 from __future__ import annotations
 
@@ -15,7 +18,6 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from ...infra.hub import Hub
 from . import registry
 from .adapters.base import BaseSource
 from .models import Source
@@ -24,13 +26,18 @@ from .scheduler import run_source
 logger = logging.getLogger(__name__)
 
 
+def _raw_key(source_id: str) -> str:
+    """从带用户前缀的主键里取原始源键。"""
+    return source_id.split(":", 1)[1] if ":" in source_id else source_id
+
+
 class SourceManager:
-    """维护「源键 -> 采集协程」的映射，并让它与 sources 表保持一致。"""
+    """维护「原始源键 -> 采集协程」的映射，并让它与 sources 表保持一致。"""
 
     def __init__(
         self,
         client: httpx.AsyncClient,
-        hub: Hub,
+        hub: Any,
         session_factory: async_sessionmaker,
     ) -> None:
         self.client = client
@@ -42,34 +49,44 @@ class SourceManager:
 
     @property
     def running(self) -> list[str]:
-        """当前正在采集的源键。"""
+        """当前正在采集的原始源键。"""
         return sorted(self.tasks)
 
     async def _rows(self) -> list[Source]:
+        """取所有源，按原始键去重；同一源多个用户配置时只留一个。"""
         async with self.sessions() as session:
             stmt = select(Source).order_by(Source.sort, Source.id)
-            return list((await session.execute(stmt)).scalars())
+            rows = list((await session.execute(stmt)).scalars())
+
+        chosen: dict[str, Source] = {}
+        for row in rows:
+            key = registry.source_key(row)
+            # 优先保留启用的那份配置；两个都启用时取先出现的
+            if key not in chosen or (row.enabled and not chosen[key].enabled):
+                chosen[key] = row
+        return list(chosen.values())
 
     async def _start(self, row: Source) -> None:
-        """为一个已启用的源起采集协程。"""
-        if row.id in self.tasks:
+        """为一个已启用的源起采集协程。以原始键为任务键，避免重复抓源站。"""
+        key = registry.source_key(row)
+        if key in self.tasks:
             return
         try:
             source = registry.build(row)
         except RuntimeError as exc:  # 配置指向了没注册的类型
             logger.warning("[%s] 建源失败：%s", row.id, exc)
             return
-        self.sources[row.id] = source
-        self.tasks[row.id] = asyncio.create_task(
+        self.sources[key] = source
+        self.tasks[key] = asyncio.create_task(
             run_source(source, self.client, self.hub, self.sessions),
-            name=f"src-{row.id}",
+            name=f"src-{key}",
         )
         logger.info("[%s] 采集已启动，间隔 %.0fs", row.name, source.interval)
 
-    async def _stop(self, key: str) -> None:
+    async def _stop(self, raw: str) -> None:
         """停掉一个源的协程并等它真正退出。"""
-        task = self.tasks.pop(key, None)
-        self.sources.pop(key, None)
+        task = self.tasks.pop(raw, None)
+        self.sources.pop(raw, None)
         if task is None:
             return
         task.cancel()
@@ -86,18 +103,19 @@ class SourceManager:
     async def sync(self, key: str) -> None:
         """让单个源的任务状态对齐到数据库当前配置。
 
-        采用「先停后起」而不是比对差异：源数量是个位数，重建成本可忽略，
-        但能保证任何一处配置改动都不会被漏掉。
+        传进来的可能是带用户前缀的主键；转成原始键后再对齐。
+        只要还有任一用户启用这个源，就保持采集。
 
         Args:
-            key: 源键。
+            key: 源主键或原始源键。
         """
+        raw = _raw_key(key)
         async with self._lock:
-            await self._stop(key)
-            async with self.sessions() as session:
-                row = await session.get(Source, key)
-            if row is not None and row.enabled:
-                await self._start(row)
+            await self._stop(raw)
+            for row in await self._rows():
+                if registry.source_key(row) == raw and row.enabled:
+                    await self._start(row)
+                    break
 
     async def reload(self) -> None:
         """全量重建（新增或删除源后调用）。"""

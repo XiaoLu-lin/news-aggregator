@@ -82,9 +82,9 @@ export function NewsCard({ item }: Props) {
               // 红涨绿跌，跟国内行情软件一致
               const tone =
                 stock.change > 0
-                  ? 'text-[#d13b3b]'
+                  ? 'text-[#d13b3b] dark:text-[#f87171]'
                   : stock.change < 0
-                    ? 'text-[#16a34a]'
+                    ? 'text-[#16a34a] dark:text-[#4ade80]'
                     : 'text-text-3'
               return (
                 <Badge

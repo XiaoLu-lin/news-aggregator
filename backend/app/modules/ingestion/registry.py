@@ -94,6 +94,15 @@ def clamp_interval(source_type: str, value: Any) -> float:
     return max(floor, min(seconds, MAX_INTERVAL))
 
 
+def source_key(row: Source) -> str:
+    """取出源的原始键（去掉用户前缀）。
+
+    sources.id 形如 "9f8e...:cls" 或 "9f8e...:rss:abc123"；
+    登录前遗留的老数据没有冒号，原样返回，保证迁移期兼容。
+    """
+    return row.id.split(":", 1)[1] if ":" in row.id else row.id
+
+
 def build(row: Source) -> BaseSource:
     """把数据库里的一行配置实例化成一个可跑的适配器。
 
@@ -116,7 +125,9 @@ def build(row: Source) -> BaseSource:
 
     source = adapter_cls()
     source.bind(
-        key=row.id,
+        # 用原始键而不是带用户前缀的主键：news 表全局只有一份，
+        # 不同用户配置同一个源时共用同一批新闻，不重复抓源站
+        key=source_key(row),
         name=row.name,
         interval=clamp_interval(row.type, row.interval),
         config=config if isinstance(config, dict) else {},
@@ -125,25 +136,36 @@ def build(row: Source) -> BaseSource:
     return source
 
 
-async def seed_builtin() -> int:
-    """把内置源与预置订阅写进 sources 表（幂等，已存在的跳过）。
+async def seed_builtin(user_id: str) -> int:
+    """给指定用户初始化内置源与预置订阅（幂等）。
 
-    只插入缺失的行，绝不覆盖用户改过的配置，也不碰已有历史数据。
-    预置订阅用地址哈希做键，所以手动加过同一地址的人不会被重复插入。
+    只插入缺失的行，不覆盖用户改过的配置。主键加用户前缀，
+    这样不同用户可以各自配置同名源、互不干扰。
+
+    登录前遗留的全局源（user_id 为空）会先清掉——它们没有归属，
+    留着既不会被任何用户看到，又会被采集器误抓。
 
     Returns:
         本次新插入的行数。
     """
     async with SessionLocal() as session:
+        orphans = list(
+            (await session.execute(select(Source).where(Source.user_id.is_(None)))).scalars()
+        )
+        for row in orphans:
+            await session.delete(row)
+
         existing = set((await session.execute(select(Source.id))).scalars())
         added = 0
 
         for key, name, interval, sort in BUILTIN_SEEDS:
-            if key in existing:
+            full_key = f"{user_id}:{key}"
+            if full_key in existing:
                 continue
             session.add(
                 Source(
-                    id=key,
+                    id=full_key,
+                    user_id=user_id,
                     type=key,
                     name=name,
                     interval=interval,
@@ -158,11 +180,13 @@ async def seed_builtin() -> int:
 
         for offset, (name, url, interval, enabled) in enumerate(RSS_SEEDS):
             key = new_rss_id(url)
-            if key in existing:
+            full_key = f"{user_id}:{key}"
+            if full_key in existing:
                 continue
             session.add(
                 Source(
-                    id=key,
+                    id=full_key,
+                    user_id=user_id,
                     type="rss",
                     name=name,
                     interval=clamp_interval("rss", interval),
@@ -175,7 +199,7 @@ async def seed_builtin() -> int:
             )
             added += 1
 
-        if added:
+        if added or orphans:
             await session.commit()
         return added
 
@@ -198,4 +222,5 @@ __all__ = [
     "clamp_interval",
     "new_rss_id",
     "seed_builtin",
+    "source_key",
 ]
