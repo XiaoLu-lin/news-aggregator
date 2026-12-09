@@ -33,7 +33,7 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          'group flex flex-1 items-center gap-3 py-2.5 text-left outline-none',
+          'group flex flex-1 cursor-pointer items-center gap-3 py-2.5 text-left outline-none',
           'focus-visible:ring-2 focus-visible:ring-ring/40',
           className,
         )}

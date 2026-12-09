@@ -68,7 +68,7 @@ function NavigationMenuLink({
     <NavigationMenuPrimitive.Link
       data-slot="navigation-menu-link"
       className={cn(
-        'relative inline-flex items-center rounded-md px-2.5 py-1.5 text-[13px] text-text-2',
+        'relative inline-flex cursor-pointer items-center rounded-md px-2.5 py-1.5 text-[13px] text-text-2',
         'transition-colors outline-none hover:text-foreground',
         'focus-visible:ring-2 focus-visible:ring-ring/40',
         'data-[active]:font-medium data-[active]:text-foreground',
