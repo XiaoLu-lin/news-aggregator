@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import { cn } from '@/lib/utils'
 
 const TABS = [
   { to: '/', label: '聚合快讯', end: true },
@@ -13,19 +14,29 @@ const TABS = [
  */
 export function TopBar() {
   return (
-    <header className="topbar">
-      <div className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        <h1>财经快讯</h1>
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b border-border bg-background/92 px-6 backdrop-blur-[10px] max-[640px]:px-3.5">
+      <div className="flex items-center gap-2.25">
+        <span className="size-3.5 shrink-0 rounded-[3px] bg-destructive" aria-hidden="true" />
+        <h1 className="text-[15px] font-semibold tracking-[0.2px]">财经快讯</h1>
       </div>
 
-      <nav className="topnav" aria-label="主导航">
+      <nav
+        className="flex items-center gap-0.5 rounded-full bg-[#f4f6f9] p-0.75 max-[820px]:ml-3 max-[640px]:ml-2"
+        aria-label="主导航"
+      >
         {TABS.map((tab) => (
           <NavLink
             key={tab.to}
             to={tab.to}
             end={tab.end}
-            className={({ isActive }) => `topnav-item${isActive ? ' on' : ''}`}
+            className={({ isActive }) =>
+              cn(
+                'rounded-full px-3.5 py-[5px] text-[12.5px] leading-[1.4] whitespace-nowrap',
+                'text-text-2 transition-colors hover:text-foreground',
+                'max-[820px]:px-2.5 max-[640px]:px-2 max-[640px]:text-xs',
+                isActive && 'bg-background font-medium text-foreground shadow-[0_1px_3px_rgba(16,24,40,0.08)]',
+              )
+            }
           >
             {tab.label}
           </NavLink>

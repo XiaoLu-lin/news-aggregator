@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import type { NewsItem } from '../types'
 import { fmtNum, fmtTime } from '../utils'
 
@@ -7,10 +11,10 @@ interface Props {
 }
 
 /**
- * 一条快讯的卡片形态。
+ * 一条快讯的卡片。
  *
  * 头部一行交代「谁发的、什么时候、有多重要」，正文两行截断，
- * 底部左侧是标签、右侧是「展开全文 / 收起」与原文入口。
+ * 底部左侧标签、右侧「展开全文 / 原文」。
  *
  * 是否显示「展开全文」不靠字数猜，而是实测正文是否真的溢出——
  * 短讯在宽屏下本来就完整，不该多出一个点了没反应的按钮。
@@ -41,61 +45,79 @@ export function NewsCard({ item }: Props) {
     return () => window.removeEventListener('resize', measure)
   }, [open, body])
 
-  const hasFoot = item.tags.length > 0 || Boolean(item.url) || overflow
+  const hasFoot = item.tags.length > 0 || Boolean(item.url) || overflow || item.reading > 0
 
   return (
-    <article
-      className={`card${item.important ? ' imp' : ''}${overflow ? ' expandable' : ''}`}
+    <Card
       onClick={() => overflow && setOpen((v) => !v)}
-    >
-      <div className="card-head">
-        <span className="c-src">{item.source_name}</span>
-        <span className="c-sep" aria-hidden="true" />
-        <span className="c-time">{fmtTime(item.ctime)}</span>
-        {item.important && <span className="c-flag">加红</span>}
-        {item.verified >= 2 && <span className="c-ver">{item.verified} 家报道</span>}
-      </div>
-
-      {item.title && <h2 className="c-title">{item.title}</h2>}
-
-      <p ref={bodyRef} className={`c-body${open ? ' expand' : ''}`}>
-        {body}
-      </p>
-
-      {item.stocks.length > 0 && (
-        <div className="c-stocks">
-          {item.stocks.map((stock) => {
-            const tone = stock.change > 0 ? ' up' : stock.change < 0 ? ' down' : ''
-            return (
-              <span className={`stock${tone}`} key={stock.code || stock.name}>
-                {stock.name}
-                <b>
-                  {stock.change > 0 ? '+' : ''}
-                  {stock.change.toFixed(2)}%
-                </b>
-              </span>
-            )
-          })}
-        </div>
+      className={cn(
+        'px-4 py-3.5 transition-[border-color,box-shadow]',
+        'hover:border-input hover:shadow-[0_1px_4px_rgba(16,24,40,0.05)]',
+        // 加红只用左侧 3px 红条表达，标题保持黑色
+        item.important && 'border-l-[3px] border-l-destructive pl-[13px]',
+        overflow && 'cursor-pointer',
       )}
+    >
+      <CardHeader className="text-xs text-text-3">
+        <span className="font-medium text-text-2">{item.source_name}</span>
+        <span className="h-[11px] w-px shrink-0 bg-input" aria-hidden="true" />
+        <span className="tabular-nums">{fmtTime(item.ctime)}</span>
+        {item.important && <Badge variant="danger">加红</Badge>}
+        {item.verified >= 2 && <Badge variant="verified">{item.verified} 家报道</Badge>}
+      </CardHeader>
+
+      {item.title && <CardTitle className="mt-[7px] mb-1 leading-[1.5]">{item.title}</CardTitle>}
+
+      <CardContent>
+        <p
+          ref={bodyRef}
+          className={cn('text-[13.5px] leading-[1.68] text-text-2', !open && 'line-clamp-2')}
+        >
+          {body}
+        </p>
+
+        {item.stocks.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {item.stocks.map((stock) => {
+              // 红涨绿跌，跟国内行情软件一致
+              const tone =
+                stock.change > 0
+                  ? 'text-[#d13b3b]'
+                  : stock.change < 0
+                    ? 'text-[#16a34a]'
+                    : 'text-text-3'
+              return (
+                <Badge
+                  key={stock.code || stock.name}
+                  className="gap-0 px-[7px] text-[11.5px] leading-[1.7]"
+                >
+                  {stock.name}
+                  <b className={cn('ml-1.5 font-medium tabular-nums', tone)}>
+                    {stock.change > 0 ? '+' : ''}
+                    {stock.change.toFixed(2)}%
+                  </b>
+                </Badge>
+              )
+            })}
+          </div>
+        )}
+      </CardContent>
 
       {hasFoot && (
-        <div className="c-foot">
+        <CardFooter className="mt-2.5 flex-wrap">
           {item.tags.map((tag) => (
-            <span key={tag} className="chip">
-              {tag}
-            </span>
+            <Badge key={tag}>{tag}</Badge>
           ))}
 
           {item.reading > 0 && (
-            <span className="c-read">阅 {fmtNum(item.reading)}</span>
+            <span className="text-[11.5px] tabular-nums text-text-3">阅 {fmtNum(item.reading)}</span>
           )}
 
-          <span className="c-actions">
+          <span className="ml-auto inline-flex items-center gap-2.5">
             {overflow && (
-              <button
-                type="button"
-                className="c-more"
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={(ev) => {
                   ev.stopPropagation()
                   setOpen((v) => !v)
@@ -103,9 +125,7 @@ export function NewsCard({ item }: Props) {
               >
                 {open ? '收起' : '展开全文'}
                 <svg
-                  className={`chev${open ? ' up' : ''}`}
-                  width="10"
-                  height="10"
+                  className={cn('size-2.5 transition-transform', open && 'rotate-180')}
                   viewBox="0 0 10 10"
                   aria-hidden="true"
                 >
@@ -118,32 +138,28 @@ export function NewsCard({ item }: Props) {
                     strokeLinejoin="round"
                   />
                 </svg>
-              </button>
+              </Button>
             )}
             {item.url && (
-              <a
-                className="c-source"
-                href={item.url}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(ev) => ev.stopPropagation()}
-              >
-                查看原文
-                <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
-                  <path
-                    d="M2.2 5.5 H8.2 M5.6 3 L8.4 5.5 L5.6 8"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </a>
+              <Button variant="soft" size="xs" asChild onClick={(ev) => ev.stopPropagation()}>
+                <a href={item.url} target="_blank" rel="noreferrer">
+                  查看原文
+                  <svg className="size-[11px]" viewBox="0 0 11 11" aria-hidden="true">
+                    <path
+                      d="M2.2 5.5 H8.2 M5.6 3 L8.4 5.5 L5.6 8"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </a>
+              </Button>
             )}
           </span>
-        </div>
+        </CardFooter>
       )}
-    </article>
+    </Card>
   )
 }
