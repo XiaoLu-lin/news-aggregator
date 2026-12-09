@@ -142,8 +142,12 @@ async def seed_builtin(user_id: str) -> int:
     只插入缺失的行，不覆盖用户改过的配置。主键加用户前缀，
     这样不同用户可以各自配置同名源、互不干扰。
 
-    登录前遗留的全局源（user_id 为空）会先清掉——它们没有归属，
-    留着既不会被任何用户看到，又会被采集器误抓。
+    登录前遗留的全局源（user_id 为空）**认领**给当前用户，而不是删掉重建：
+    旧库的源 id 是裸键（如 ``jin10``），与 news.source 里的历史数据对得上；
+    一旦删掉按 ``{user_id}:jin10`` 重建，前端拿到的键就和 5540 条历史快讯
+    的 source 字段对不上，等于历史全部消失。认领则保留原 id 与全部配置。
+
+    认领后仍缺失的内置源才按带前缀的新格式补种，兼容全新注册用户。
 
     Returns:
         本次新插入的行数。
@@ -153,15 +157,25 @@ async def seed_builtin(user_id: str) -> int:
             (await session.execute(select(Source).where(Source.user_id.is_(None)))).scalars()
         )
         for row in orphans:
-            await session.delete(row)
+            row.user_id = user_id
 
-        existing = set((await session.execute(select(Source.id))).scalars())
+        # 按「原始键」去重，而不是按完整主键。旧源被认领后 id 是裸键
+        # （jin10），补种若按 {user_id}:jin10 判断会误以为缺失，插出第二份。
+        # 采集本来就是按原始键去重的，这里保持一致。
+        mine = list(
+            (
+                await session.execute(
+                    select(Source).where(Source.user_id == user_id)
+                )
+            ).scalars()
+        )
+        existing = {source_key(row) for row in mine}
         added = 0
 
         for key, name, interval, sort in BUILTIN_SEEDS:
-            full_key = f"{user_id}:{key}"
-            if full_key in existing:
+            if key in existing:
                 continue
+            full_key = f"{user_id}:{key}"
             session.add(
                 Source(
                     id=full_key,
@@ -176,13 +190,14 @@ async def seed_builtin(user_id: str) -> int:
                     visible=True,
                 )
             )
+            existing.add(key)
             added += 1
 
         for offset, (name, url, interval, enabled) in enumerate(RSS_SEEDS):
             key = new_rss_id(url)
-            full_key = f"{user_id}:{key}"
-            if full_key in existing:
+            if key in existing:
                 continue
+            full_key = f"{user_id}:{key}"
             session.add(
                 Source(
                     id=full_key,
@@ -197,11 +212,33 @@ async def seed_builtin(user_id: str) -> int:
                     visible=enabled,
                 )
             )
+            existing.add(key)
             added += 1
 
         if added or orphans:
             await session.commit()
         return added
+
+
+def resolve_source_id(user_id: str, key: str, rows: list[Source]) -> str | None:
+    """把前端传来的裸源键解析成该用户名下的真实主键。
+
+    对外契约里源键是裸键（``jin10``），而数据库主键带用户前缀
+    （``{user_id}:jin10``）；旧库迁移来的源则可能本身就是裸键。
+    两种都认，并且只在指定用户的行里找，避免越权操作别人的源。
+
+    Args:
+        user_id: 当前登录用户。
+        key: 前端传来的源键，裸键或带前缀主键均可。
+        rows: 该用户名下的所有源行。
+
+    Returns:
+        匹配到的主键；找不到返回 None。
+    """
+    for row in rows:
+        if row.id == key or (row.user_id == user_id and source_key(row) == key):
+            return row.id
+    return None
 
 
 def new_rss_id(url: str) -> str:

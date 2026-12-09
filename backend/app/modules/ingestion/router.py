@@ -75,7 +75,9 @@ def _source_dict(row: Source, running: set[str]) -> dict[str, Any]:
         status = "idle"
 
     return {
-        "key": row.id,
+        # 对外一律用裸源键：news.source 存的是裸键，前端筛选/SSE 都靠它匹配。
+        # row.id 带用户前缀（{user_id}:jin10），直接暴露会让过滤全落空。
+        "key": registry.source_key(row),
         "type": row.type,
         "name": row.name,
         "enabled": row.enabled,
@@ -131,8 +133,16 @@ async def patch_source(
     rebuild = False
 
     async with SessionLocal() as session:
-        row = await session.get(Source, key)
-        if row is None or row.user_id != current.id:
+        owned = list(
+            (
+                await session.execute(
+                    select(Source).where(Source.user_id == current.id)
+                )
+            ).scalars()
+        )
+        real_id = registry.resolve_source_id(current.id, key, owned)
+        row = await session.get(Source, real_id) if real_id else None
+        if row is None:
             raise NotFoundError(f"源不存在：{key}")
 
         if body.name is not None and body.name != row.name:
@@ -223,11 +233,14 @@ async def reorder_sources(
         rows = list(
             (await session.execute(select(Source).where(Source.user_id == current.id))).scalars()
         )
-        by_id = {row.id: row for row in rows}
         for index, key in enumerate(body.keys):
-            row = by_id.get(key)
-            if row is not None:
-                row.sort = index
+            # 前端传裸键，主键带用户前缀；两种都认，且只在本用户的行里找
+            real_id = registry.resolve_source_id(current.id, key, rows)
+            if real_id is not None:
+                for row in rows:
+                    if row.id == real_id:
+                        row.sort = index
+                        break
         await session.commit()
     return {"ok": True}
 
@@ -241,8 +254,16 @@ async def delete_source(
     """删除一个自定义源。内置源不可删，历史快讯一律保留。"""
     manager = request.app.state.manager
     async with SessionLocal() as session:
-        row = await session.get(Source, key)
-        if row is None or row.user_id != current.id:
+        owned = list(
+            (
+                await session.execute(
+                    select(Source).where(Source.user_id == current.id)
+                )
+            ).scalars()
+        )
+        real_id = registry.resolve_source_id(current.id, key, owned)
+        row = await session.get(Source, real_id) if real_id else None
+        if row is None:
             raise NotFoundError(f"源不存在：{key}")
         if row.builtin:
             raise BadRequestError("内置源不可删除，可以改成停用")

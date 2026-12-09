@@ -7,7 +7,9 @@ from ...core.config import settings
 from ...core.exception import UnauthorizedError
 from ...core.security import create_access_token
 from ...infra.database import SessionLocal
+from ..ingestion.models import Source
 from ..ingestion.registry import seed_builtin
+from sqlalchemy import select
 from . import service
 from .dependencies import get_current_user
 from .models import User
@@ -54,6 +56,17 @@ async def login(body: LoginRequest, response: Response) -> TokenResponse:
     # 用户不存在与密码错误返回同一句话，避免枚举账号
     if user is None:
         raise UnauthorizedError("用户名或密码错误")
+
+    # 隔离改造前注册的旧账号没有自己的源，登录后补一次：
+    # seed_builtin 会把 user_id 为空的旧源认领过来，再补齐缺失的内置源。
+    # 已有源的账号不受影响（幂等），不会覆盖用户改过的配置。
+    async with SessionLocal() as session:
+        has_source = await session.scalar(
+            select(Source.id).where(Source.user_id == user.id).limit(1)
+        )
+    if has_source is None:
+        await seed_builtin(user.id)
+
     token = create_access_token(user.id)
     _set_token_cookie(response, token)
     return TokenResponse(access_token=token, username=user.username)
