@@ -16,7 +16,10 @@ export async function fetchCalendar(
   const qs = new URLSearchParams({ range })
   if (options.refresh) qs.set('refresh', 'true')
 
-  const res = await fetch(`/api/calendar?${qs.toString()}`, { cache: 'no-store' })
+  const res = await fetch(`/api/calendar?${qs.toString()}`, {
+    cache: 'no-store',
+    credentials: 'include',
+  })
   if (!res.ok) {
     throw new Error(await readDetail(res, `财经日历加载失败（HTTP ${res.status}）`))
   }

@@ -11,18 +11,19 @@ import asyncio
 import json
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ...core.exception import BadRequestError, ConflictError, NotFoundError
 from ...infra.database import SessionLocal
+from ..auth.dependencies import get_current_user
 from ..news.service import sync_source_name
 from . import registry
 from .adapters.rss import RssSource
 from .models import Source
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 #: 健康判定至少要攒够这么多次采样，否则刚启动就凭一两次失败误判
 DEGRADE_MIN_SAMPLES = 5
@@ -245,24 +246,3 @@ def degraded_keys(sources: dict[str, Any]) -> list[str]:
         if recent.count(False) / len(recent) >= DEGRADE_FAIL_RATIO:
             degraded.append(key)
     return degraded
-
-
-@router.get("/healthz")
-async def healthz(request: Request) -> dict[str, Any]:
-    """健康检查，供容器探针与反代使用。"""
-    manager = request.app.state.manager
-    degraded = degraded_keys(manager.sources)
-
-    async with SessionLocal() as session:
-        rows = list((await session.execute(select(Source))).scalars())
-    # 只是「这次失败、还在重试」，不算故障，单独列出便于排查
-    failing = [r.id for r in rows if r.enabled and r.fail_count > 0]
-
-    return {
-        "ok": not degraded,
-        "sources": len(rows),
-        "running": manager.running,
-        "degraded": degraded,
-        "failing": failing,
-        "subscribers": request.app.state.hub.subscriber_count,
-    }

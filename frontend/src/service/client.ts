@@ -1,8 +1,12 @@
-/** HTTP 基础封装：所有接口都经过这里。 */
+/** HTTP 基础封装：所有接口都经过这里。
+ *
+ * 认证走 httpOnly cookie，所有请求都必须带 credentials，
+ * 否则浏览器不会跨域（localhost:5173 → 8000）发送 cookie。
+ */
 
 /** GET 一个 JSON。失败时抛 `${url} -> HTTP ${status}`。 */
 export async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store' })
+  const res = await fetch(url, { cache: 'no-store', credentials: 'include' })
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`)
   return (await res.json()) as T
 }
@@ -28,6 +32,7 @@ export async function send<T>(url: string, method: string, body?: unknown): Prom
   const res = await fetch(url, {
     method,
     cache: 'no-store',
+    credentials: 'include',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })

@@ -51,6 +51,13 @@ class BadRequestError(ApplicationError):
         super().__init__(message, status_code=400, code=code)
 
 
+class UnauthorizedError(ApplicationError):
+    """未登录或登录态失效。"""
+
+    def __init__(self, message: str, *, code: str = "unauthorized") -> None:
+        super().__init__(message, status_code=401, code=code)
+
+
 class UpstreamError(ApplicationError):
     """上游源站不可用或返回异常。"""
 
@@ -76,6 +83,7 @@ __all__ = [
     "BadRequestError",
     "ConflictError",
     "NotFoundError",
+    "UnauthorizedError",
     "UpstreamError",
     "register_exception_handlers",
 ]

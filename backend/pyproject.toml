@@ -11,6 +11,8 @@ dependencies = [
     "aiosqlite>=0.20",
     "pydantic-settings>=2.4",
     "quickjs>=1.19",
+    "bcrypt>=5.1.0",
+    "pyjwt>=2.15.1",
 ]
 
 [dependency-groups]

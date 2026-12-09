@@ -15,6 +15,8 @@ class Settings(BaseSettings):
         page_size: 单次查询返回条数上限。
         retention_days: 历史保留天数。
         cors_origins: 允许跨域的前端地址，逗号分隔。
+        secret_key: JWT 签名密钥，生产环境务必用 NEWS_SECRET_KEY 覆盖。
+        token_expire_hours: 登录态有效时长（小时）。
     """
 
     model_config = SettingsConfigDict(env_prefix="NEWS_", env_file=".env", extra="ignore")
@@ -26,6 +28,11 @@ class Settings(BaseSettings):
     page_size: int = 60
     retention_days: int = 45
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # 仅用于本地开发；部署时务必用 NEWS_SECRET_KEY 覆盖（HS256 要求至少 32 字节）
+    secret_key: str = "dev-only-secret-change-me-before-production-123456"
+    token_expire_hours: int = 24
+    # 本地开发走 HTTP；部署到 HTTPS 后用 NEWS_COOKIE_SECURE=true 打开
+    cookie_secure: bool = False
 
 
 settings = Settings()

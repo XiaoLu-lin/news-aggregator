@@ -1,10 +1,12 @@
 import { NavLink, useLocation } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
 import {
   NavigationMenu,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
 } from '@/components/ui/navigation-menu'
+import { useAuth } from '@/hooks/useAuth'
 
 const TABS = [
   { to: '/', label: '聚合快讯', end: true },
@@ -24,6 +26,7 @@ const TABS = [
  */
 export function TopBar() {
   const { pathname } = useLocation()
+  const { user, signOut } = useAuth()
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b border-border bg-background/92 px-6 backdrop-blur-[10px] max-[640px]:px-3.5">
@@ -48,6 +51,13 @@ export function TopBar() {
           })}
         </NavigationMenuList>
       </NavigationMenu>
+
+      <div className="ml-auto flex items-center gap-2">
+        <span className="text-xs text-text-3">{user?.username}</span>
+        <Button variant="ghost" size="xs" onClick={() => void signOut()}>
+          退出
+        </Button>
+      </div>
     </header>
   )
 }

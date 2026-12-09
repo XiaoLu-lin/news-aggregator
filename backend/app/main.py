@@ -20,7 +20,9 @@ from .core.config import settings
 from .core.exception import register_exception_handlers
 from .infra.database import SessionLocal, init_db
 from .infra.hub import Hub
+from .modules.auth.router import router as auth_router
 from .modules.calendar.router import router as calendar_router
+from .modules.health.router import router as health_router
 from .modules.ingestion.manager import SourceManager
 from .modules.ingestion.registry import seed_builtin
 from .modules.ingestion.router import router as ingestion_router
@@ -78,9 +80,13 @@ app.add_middleware(
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
+    # 认证走 httpOnly cookie，跨域请求必须带上凭证
+    allow_credentials=True,
 )
 
 # 一个业务域一个 router，这里只负责挂载
+app.include_router(auth_router)
+app.include_router(health_router)  # 公开探针，不要求登录
 app.include_router(news_router)
 app.include_router(ingestion_router)
 app.include_router(calendar_router)
