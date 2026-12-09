@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ConnStatus, NewsItem } from '../types'
+import type { ConnStatus, NewsItem } from '@/types'
 
 interface Handlers {
   onSnapshot: (items: NewsItem[]) => void

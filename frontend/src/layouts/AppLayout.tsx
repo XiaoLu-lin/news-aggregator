@@ -1,12 +1,15 @@
 import { Outlet } from 'react-router-dom'
-import { TopBar } from '../components/TopBar'
+import { Toaster } from 'sonner'
+import { TopBar } from '@/components/TopBar'
 
-/** 全站通用外壳：只有顶栏 + 路由出口，不掺任何页面内容。 */
+/** 全站通用外壳：顶栏 + 路由出口 + 全局 toast 容器。 */
 export function AppLayout() {
   return (
-    <div className="app">
+    <div className="flex h-dvh flex-col overflow-hidden">
       <TopBar />
       <Outlet />
+      {/* Toaster 必须挂在这里：两个页面都能弹提示，且全局只渲染一次 */}
+      <Toaster position="bottom-center" />
     </div>
   )
 }

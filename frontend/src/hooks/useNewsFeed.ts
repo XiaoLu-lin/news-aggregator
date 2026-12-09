@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchNewsPage } from '../api'
-import type { NewsItem } from '../types'
+import { fetchNewsPage } from '@/service'
+import type { NewsItem } from '@/types'
 
 interface Options {
   /** 关键词，空串表示不搜 */
