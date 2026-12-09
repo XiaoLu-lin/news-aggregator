@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components'
 import { cn } from '@/lib/utils'
 import type { NewsItem } from '@/types'
-import { fmtNum, fmtTime } from '@/utils'
+import { fmtNum, fmtTime } from '@/utils/format'
 
 interface Props {
   item: NewsItem

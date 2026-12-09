@@ -4,14 +4,13 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
-} from '@/components/ui/accordion'
-import { Button } from '@/components/ui/button'
-import { CalendarTimeline } from '@/components/CalendarTimeline'
-import { EmptyState } from '@/components/EmptyState'
+} from '@/components'
+import { Button, EmptyState } from '@/components'
+import { CalendarTimeline } from './components'
 import { cn } from '@/lib/utils'
 import { fetchCalendar } from '@/api-services/modules/calendar'
 import type { CalendarData, CalendarDay } from '@/types'
-import { fmtTime } from '@/utils'
+import { fmtTime } from '@/utils/format'
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 

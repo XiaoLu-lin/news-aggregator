@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom'
-import { TopBar } from '@/components/TopBar'
+import { TopBar } from './components'
 
 /** 全站通用外壳：顶栏 + 路由出口。Toaster 挂在 main.tsx 全局层。 */
 export function AppLayout() {

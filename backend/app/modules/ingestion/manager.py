@@ -95,6 +95,16 @@ class SourceManager:
 
     async def load(self) -> None:
         """启动时调用：把所有 enabled 的源跑起来。"""
+        await self.ensure_all()
+
+    async def ensure_all(self) -> None:
+        """补齐所有 enabled 源的采集协程，已在跑的一律不动。
+
+        供「运行中补种源」的场景调用（新用户注册、老账号登录自愈）：
+        seed_builtin 只写 sources 表，不会通知 manager。这里把缺失的协程补上。
+        _start() 对已存在的键直接返回，因此不会 cancel 其他用户正在跑的源，
+        也不会让刚抓完的源被重复抓一次。
+        """
         async with self._lock:
             for row in await self._rows():
                 if row.enabled:

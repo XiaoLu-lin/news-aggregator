@@ -1,7 +1,7 @@
 """认证接口：注册、登录、退出、当前用户。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from ...core.config import settings
 from ...core.exception import UnauthorizedError, ok
@@ -36,20 +36,26 @@ def _set_token_cookie(response: Response, token: str) -> None:
 
 
 @router.post("/api/auth/register")
-async def register(body: RegisterRequest, response: Response) -> dict[str, object]:
+async def register(
+    body: RegisterRequest, response: Response, request: Request
+) -> dict[str, object]:
     """注册即登录：建号后直接下发 cookie 并返回用户信息。"""
     async with SessionLocal() as session:
         user = await service.register(session, body.username, body.password)
         await session.commit()
-    # 新用户要有自己的一份默认源配置，否则进来是空的
+    # 新用户要有自己的一份默认源配置，否则进来是空的。
+    # 补种只写库，必须再唤醒采集器——否则进程不重启就永远 running=[]。
     await seed_builtin(user.id)
+    await request.app.state.manager.ensure_all()
     token = create_access_token(user.id)
     _set_token_cookie(response, token)
     return ok(TokenResponse(access_token=token, username=user.username).model_dump())
 
 
 @router.post("/api/auth/login")
-async def login(body: LoginRequest, response: Response) -> dict[str, object]:
+async def login(
+    body: LoginRequest, response: Response, request: Request
+) -> dict[str, object]:
     """用户名 + 密码登录，成功后下发 cookie。"""
     async with SessionLocal() as session:
         user = await service.authenticate(session, body.username, body.password)
@@ -66,6 +72,8 @@ async def login(body: LoginRequest, response: Response) -> dict[str, object]:
         )
     if has_source is None:
         await seed_builtin(user.id)
+        # 同注册：补种后要唤醒采集器，不能等下次重启
+        await request.app.state.manager.ensure_all()
 
     token = create_access_token(user.id)
     _set_token_cookie(response, token)

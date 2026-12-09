@@ -1,4 +1,4 @@
-/** 通用格式化工具。与业务无关，放这里；数据源相关的见 lib/source.ts。 */
+/** 通用格式化工具。数据源相关的展示逻辑见 lib/source.ts。 */
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 

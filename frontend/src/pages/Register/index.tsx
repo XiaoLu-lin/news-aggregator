@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { Button, Card, Input } from '@/components'
 import { useAuth } from '@/hooks/useAuth'
 
 /** 前端表单校验：只管格式，接口返回的业务错误由 request 拦截器 toast 弹窗。 */

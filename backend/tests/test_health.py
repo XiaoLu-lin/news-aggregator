@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from collections import deque
 
-from app.modules.ingestion.router import DEGRADE_FAIL_RATIO, DEGRADE_MIN_SAMPLES, degraded_keys
+from app.modules.ingestion.models import Source
+from app.modules.ingestion.router import (
+    DEGRADE_FAIL_RATIO,
+    DEGRADE_MIN_SAMPLES,
+    degraded_keys,
+    failing_keys,
+)
 from app.modules.ingestion.scheduler import MAX_ERROR_BACKOFF, next_error_backoff
 
 
@@ -66,3 +72,48 @@ def test_backoff_never_shorter_than_interval() -> None:
     """退避不低于该源正常间隔：600 秒一抓的源出错后不该 120 秒就去撞一次。"""
     assert next_error_backoff(300.0, 600.0) == 600.0
     assert next_error_backoff(30.0, 120.0) == 120.0
+
+
+def _source_row(
+    ident: str, user: str, *, enabled: bool = True, fail_count: int = 0
+) -> Source:
+    """构造一行 sources，够 failing_keys 用（不落库、不 flush）。"""
+    return Source(
+        id=ident,
+        user_id=user,
+        type="rss",
+        name="测试源",
+        enabled=enabled,
+        visible=True,
+        interval=60.0,
+        sort=0,
+        config="{}",
+        builtin=False,
+        last_ok=0,
+        last_error=None,
+        fail_count=fail_count,
+        fetched=0,
+    )
+
+
+def test_failing_keys_strips_user_prefix() -> None:
+    """/healthz 是公开端点，失败源只能以裸键输出，不能带用户前缀。"""
+    assert failing_keys([_source_row("u-1:jin10", "u-1", fail_count=2)]) == ["jin10"]
+
+
+def test_failing_keys_dedups_same_source_across_users() -> None:
+    """多个用户配了同一个源，列表里只该出现一次。"""
+    rows = [
+        _source_row("u-1:jin10", "u-1", fail_count=1),
+        _source_row("u-2:jin10", "u-2", fail_count=3),
+    ]
+    assert failing_keys(rows) == ["jin10"]
+
+
+def test_failing_keys_ignores_disabled_and_healthy() -> None:
+    """停用的源不采集、健康的源没失败，都不该出现在失败列表里。"""
+    rows = [
+        _source_row("u-1:ths", "u-1", enabled=False, fail_count=5),
+        _source_row("u-1:cls", "u-1", fail_count=0),
+    ]
+    assert failing_keys(rows) == []

@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Button, Input } from '@/components'
 import { cn } from '@/lib/utils'
 import { createRssSource, previewRss } from '@/api-services/modules/news'
 import type { RssPreview } from '@/types'

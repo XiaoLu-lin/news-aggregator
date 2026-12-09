@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
+import { Button, EmptyState, Switch } from '@/components'
 import { cn } from '@/lib/utils'
 import { fetchSources } from '@/api-services/modules/news'
-import { ConnIndicator } from '@/components/ConnIndicator'
-import { EmptyState } from '@/components/EmptyState'
-import { NewsCard } from '@/components/NewsCard'
-import { SearchInput } from '@/components/SearchInput'
-import { SourceDrawer } from '@/components/SourceDrawer'
 import { useEventStream } from '@/hooks/useEventStream'
 import { useNewsFeed } from '@/hooks/useNewsFeed'
 import type { SourceInfo } from '@/types'
+import { ConnIndicator, NewsCard, SearchInput, SourceDrawer } from './components'
 
 /** 每页条数。太大首屏慢，太小滚动时频繁请求。 */
 const PAGE_SIZE = 30

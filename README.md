@@ -2,34 +2,42 @@
 
 [![CI](https://github.com/XiaoLu-lin/news-aggregator/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoLu-lin/news-aggregator/actions/workflows/ci.yml)
 
-多源财经快讯聚合。把 11 个来源的电报 / 快讯汇成一条时间流，按源筛选、按「加红」过滤、关键词搜索，滚动到底自动续页。
+多源财经快讯聚合。把 12 个来源的电报 / 快讯汇成一条时间流，按源筛选、按「加红」过滤、关键词搜索，滚动到底自动续页。
 
 同一事件被多个源报道时会标出「N 家报道」——单源容易漏，交叉验证过的信息更可信。
 
+支持多用户：注册登录后每个账号有自己的数据源配置，快讯按「该用户启用中的源」过滤。
+
 ## 特性
 
-- **11 个数据源**，内置适配器与通用 RSS 通道并存
+- **12 个数据源**（10 个内置适配器 + 2 个预置 RSS），内置源与通用 RSS 通道并存
 - **实时推送**：SSE 推新，断线自动重连，重连后自动补齐
-- **游标分页 + 虚拟滚动**：列表只渲染视口内的卡片，滚到底自动加载
+- **游标分页 + 触底加载**：滚到距底部 400px 自动取下一页，不用 offset 分页
 - **多维筛选**：按源（单选）× 按重要度（开关）× 关键词，三者可自由组合
-- **源可配置**：启停、改名、间隔都在库里，改完即时生效，不用重启
+- **源可配置**：启停、改名、拖拽排序都存在库里，改完即时生效，不用重启
 - **自愈**：单源失败走指数退避，连续无更新自动降频，不影响其他源
+- **财经日历**：东方财富单一数据源，`today` / `week` 两个视图，进程内 TTL 缓存
+- **多用户隔离**：httpOnly cookie + JWT，源配置按用户隔离，快讯全局共享不重复抓取
+- **明暗主题**：跟随系统偏好，可手动切换并记住选择
 
 ## 技术栈
 
 | 层 | 选型 |
 |---|---|
-| 后端 | FastAPI · SQLAlchemy 2 (async) · SQLite/WAL · httpx |
-| 前端 | React 19 · Vite 6 · TypeScript · @tanstack/react-virtual |
+| 后端 | FastAPI · SQLAlchemy 2 (async) · SQLite/WAL · httpx · PyJWT · bcrypt |
+| 前端 | React 19 · Vite 6 · TypeScript 5.7 · Tailwind CSS 4 |
+| 前端 UI | shadcn/ui (Radix) · lucide-react · sonner · dnd-kit · react-router-dom 7 |
+| 请求层 | axios（`utils/request/` 封装：请求去重 + 统一错误提示） |
 | 部署 | Docker Compose · Nginx（静态托管 + SSE 反代） |
-| 测试 | pytest（36 项，覆盖分页游标 / 间隔夹紧 / RSS 解析 / 健康判定） |
+| 测试 | pytest（87 项，覆盖分页游标 / 间隔夹紧 / 退避与健康判定 / RSS 解析 / 种子认领 / 响应包裹与路由注解） |
 
 ## 数据源
 
-**内置适配器（9 个）**
+**内置适配器（10 个）**
 
 | 源 | 说明 |
 |---|---|
+| 金十数据 | 电报，默认排在筛选列表最前 |
 | 财联社 | 电报，含关联个股与涨跌幅 |
 | 东方财富 | 7×24 快讯 |
 | 新浪财经 | 直播快讯 |
@@ -65,6 +73,8 @@
 
 ```bash
 cp .env.example .env
+# 生成密钥填进 .env 的 NEWS_SECRET_KEY（留空会启动失败，见「配置」）
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose up -d --build
 open http://localhost:8080
 ```
@@ -75,7 +85,7 @@ open http://localhost:8080
 # 后端
 cd backend
 uv sync --group dev
-uv run uvicorn app.main:app --reload --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # 前端（另开一个终端）
 cd frontend
@@ -83,27 +93,45 @@ pnpm install
 pnpm dev          # http://localhost:5173，已配置 API/SSE 代理
 ```
 
+> **不要加 `--reload`**。SSE 长连接会让 reloader 卡在 "Waiting for connections to close"：
+> 端口还在听，但请求全部超时，`SIGTERM` 也无效，只能 `kill -9`。
+
+首次启动会自动建表、写入 10 个内置源与 2 个预置 RSS，然后开始采集。打开前端**需要先注册一个账号**——源配置属于账号，未登录看不到快讯。
+
 ### 测试
 
 ```bash
-cd backend
-uv run pytest -q
+# 后端
+cd backend && uv run pytest -q
+
+# 前端：只做类型检查与构建（暂无组件测试）
+cd frontend && pnpm build
 ```
 
 ## API
 
 | 接口 | 说明 |
 |---|---|
+| `POST /api/auth/register` | 注册即登录，下发 httpOnly cookie |
+| `POST /api/auth/login` | 用户名 + 密码登录 |
+| `POST /api/auth/logout` | 清除登录 cookie（幂等） |
+| `GET /api/auth/me` | 当前用户，用于刷新页面后恢复登录态 |
 | `GET /api/news` | 分页查询。`limit` / `before`（游标）/ `q` / `source` / `important` |
-| `GET /api/sources` | 源配置与运行状态 |
+| `GET /api/sources` | 当前用户的源配置与运行状态 |
 | `PATCH /api/sources/{key}` | 改启用、显示、名称、间隔 |
+| `PUT /api/sources/order` | 拖拽排序后批量写 `sort` |
 | `POST /api/sources` | 新增 RSS 源 |
 | `DELETE /api/sources/{key}` | 删除自定义源（内置源只能停用，历史数据保留） |
 | `GET /api/rss/preview?url=` | 试抓订阅地址，确认能解析再添加 |
-| `GET /events` | SSE 事件流 |
-| `GET /healthz` | 健康检查。`degraded` 是持续故障，`failing` 只是本次失败在重试 |
+| `GET /api/calendar` | 财经日历。`range=today\|week`，`refresh=true` 绕过缓存 |
+| `GET /events` | SSE 事件流（`snapshot` + `flash`，20 秒心跳） |
+| `GET /healthz` | 健康检查（公开，不要求登录）。`degraded` 是持续故障，`failing` 只是本次失败在重试 |
 
-分页用 `ctime:id` 复合游标而不是 offset：快讯持续插入，offset 分页会重复和漏条。
+两点约定：
+
+- 分页用 `ctime:id` 复合游标而不是 offset：快讯持续插入，offset 分页会重复和漏条。
+- 除认证失效（真实 HTTP 401）外，业务失败一律 `HTTP 200` + `success:false` + 中文 `alertMsg`。
+  SSE 与 `/healthz` 刻意不套 `GlobalResponse`，保持裸结构。
 
 ## 配置
 
@@ -111,10 +139,15 @@ uv run pytest -q
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
+| `NEWS_HOST` / `NEWS_PORT` | `0.0.0.0` / `8000` | 监听地址与端口，容器内用 `0.0.0.0` |
 | `NEWS_DB_URL` | `sqlite+aiosqlite:///./data/news.db` | 数据库连接串 |
-| `NEWS_PAGE_SIZE` | 60 | 单次查询上限 |
+| `NEWS_PAGE_SIZE` | 60 | SSE 建连时下发的快照条数上限 |
 | `NEWS_RETENTION_DAYS` | 45 | 历史保留天数，过期自动清理 |
-| `NEWS_CORS_ORIGINS` | localhost | 允许跨域的前端来源 |
+| `NEWS_KEEPALIVE` | 20 | SSE 心跳间隔（秒），需小于反代空闲超时 |
+| `NEWS_CORS_ORIGINS` | localhost | 允许跨域的前端来源，逗号分隔 |
+| `NEWS_SECRET_KEY` | 开发默认值 | JWT 签名密钥（HS256，≥32 字节）。**部署必须替换**，`docker compose` 里留空会直接启动失败 |
+| `NEWS_COOKIE_SECURE` | false | HTTPS 部署时设 true，cookie 只走加密连接 |
+| `NEWS_TOKEN_EXPIRE_HOURS` | 24 | 登录态有效时长 |
 
 ## 已知限制
 
@@ -125,6 +158,8 @@ uv run pytest -q
 - **华尔街日报中文站不可用**。Cloudflare 反爬返回 401；它的 RSS 也已停更（最后更新在 2026 年 1 月）。
 - **SQLite 单写**，适合单机自用。多实例部署需要换 PostgreSQL 并去掉单 worker 约束。
 - **必须单 worker 运行**。多 worker 会让每个进程各起一套采集协程，重复请求源站且状态分裂。
+- **快讯表全局共享**。多用户只隔离「源配置」，不隔离条目：同一个源被多个用户启用时只抓一次，
+  任何人启用它就能看到这批快讯。这是刻意的省请求设计，不是漏隔离。
 
 ## 说明
 

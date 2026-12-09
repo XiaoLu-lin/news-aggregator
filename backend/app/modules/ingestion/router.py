@@ -305,6 +305,23 @@ async def rss_preview(request: Request, url: str = Query(min_length=8)) -> dict[
     )
 
 
+def failing_keys(rows: list[Source]) -> list[str]:
+    """挑出「本次采集失败、还在重试」的源，对外一律输出裸源键。
+
+    /healthz 是公开端点（容器探针与反向代理不会带 cookie），所以有两条硬约束：
+
+    1. 不能暴露内部主键 ``{user_id}:jin10``——那会把用户 id 前缀带出去；
+    2. 多个用户配置同一个源时按裸键去重，否则同一个源会在列表里重复出现。
+
+    Args:
+        rows: sources 表的全部行。
+
+    Returns:
+        已排序的裸源键列表。
+    """
+    return sorted({registry.source_key(r) for r in rows if r.enabled and r.fail_count > 0})
+
+
 def degraded_keys(sources: dict[str, Any]) -> list[str]:
     """挑出「持续故障」的源。
 
