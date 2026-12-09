@@ -226,7 +226,7 @@ async def create_source(
 async def reorder_sources(
     body: SourceOrder,
     current: User = Depends(get_current_user),
-) -> dict[str, bool]:
+) -> dict[str, object]:
     """按拖拽后的顺序批量写 sort。
 
     只处理当前用户自己的源；传进来的陌生键直接忽略，不能越权改别人。
