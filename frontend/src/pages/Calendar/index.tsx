@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { EmptyState } from '@/components/EmptyState'
 import { fetchCalendar } from '@/service'
 import { CalendarTimeline } from '@/components/CalendarTimeline'
 import type { CalendarData, CalendarDay, CalendarEvent } from '@/types'
@@ -111,19 +112,18 @@ export function CalendarPage() {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3.5 pb-7 [scrollbar-width:thin]">
         {error ? (
-          <div className="py-14 text-center">
-            <p className="text-[13px] leading-[1.7] text-destructive">{error}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-3.5"
-              onClick={() => void load(true)}
-            >
-              重试
-            </Button>
-          </div>
+          <EmptyState
+            tone="danger"
+            text={error}
+            className="py-14"
+            action={
+              <Button variant="outline" size="sm" onClick={() => void load(true)}>
+                重试
+              </Button>
+            }
+          />
         ) : !data ? (
-          <p className="py-16 text-center text-[13px] text-text-3">加载中…</p>
+          <EmptyState text="加载中…" />
         ) : (
           <>
             <div className="pb-1" ref={detailRef}>
@@ -142,19 +142,20 @@ export function CalendarPage() {
                   <CalendarTimeline events={activeEvents} />
                 </div>
               ) : (
-                <p className="py-10 text-center text-[13px] text-text-3">这一天没有安排</p>
+                <EmptyState text="这一天没有安排" className="py-10" />
               )}
             </div>
 
             <div className="mt-[22px] border-t border-border pt-3.5">
               <div className="mb-1 text-xs text-text-3">接下来 6 天</div>
               {upcoming.map(({ date, day }) => (
-                <button
+                <Button
                   key={date}
-                  type="button"
+                  variant="ghost"
+                  size="none"
                   className={cn(
-                    'flex w-full items-baseline gap-3 border-b border-border py-2.5 text-left transition-colors last:border-b-0',
-                    'hover:bg-[var(--hover)]',
+                    'flex h-auto w-full items-baseline justify-start gap-3 rounded-none border-b border-border py-2.5 text-left font-normal transition-colors last:border-b-0',
+                    'hover:bg-hover',
                     selected === date && 'bg-[#f1f3f6]',
                   )}
                   onClick={() => pick(date)}
@@ -168,7 +169,7 @@ export function CalendarPage() {
                       +{day.count}
                     </Badge>
                   )}
-                </button>
+                </Button>
               ))}
             </div>
           </>

@@ -8,11 +8,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { Switch } from '@/components/ui/switch'
-import { cn } from '@/lib/utils'
 import { deleteSource, patchSource } from '@/service'
 import type { SourceInfo } from '@/types'
-import { SOURCE_COLORS, sourceStatus } from '@/lib/source'
+import { SourceItem } from './SourceItem'
 
 interface Props {
   open: boolean
@@ -77,61 +75,15 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
         </SheetHeader>
 
         <SheetBody>
-          {sources.map((source) => {
-            const tone = sourceStatus(source)
-            return (
-              <div
-                key={source.key}
-                className="flex items-center gap-2.5 border-b border-border py-3"
-              >
-                <Switch
-                  checked={source.enabled}
-                  disabled={busy === source.key}
-                  onCheckedChange={() => void toggle(source)}
-                  aria-label={source.enabled ? `关闭 ${source.name}` : `开启 ${source.name}`}
-                />
-
-                <span
-                  className="size-[7px] shrink-0 rounded-full"
-                  style={{ background: SOURCE_COLORS[source.key] ?? '#9aa1ac' }}
-                  aria-hidden="true"
-                />
-
-                <span
-                  className={cn(
-                    'flex-1 truncate text-[13.5px]',
-                    !source.enabled && 'text-text-3',
-                  )}
-                >
-                  {source.name}
-                </span>
-
-                <span
-                  className={cn(
-                    'shrink-0 text-[11.5px] whitespace-nowrap',
-                    tone.tone === 'ok' && 'text-[#15803d]',
-                    tone.tone === 'warn' && 'text-destructive',
-                    tone.tone === 'off' && 'text-text-3',
-                  )}
-                >
-                  {tone.label}
-                </span>
-
-                {!source.builtin && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="px-1 text-text-3 hover:text-destructive"
-                    disabled={busy === source.key}
-                    onClick={() => void remove(source)}
-                    title={`删除 ${source.name}`}
-                  >
-                    删除
-                  </Button>
-                )}
-              </div>
-            )
-          })}
+          {sources.map((source) => (
+            <SourceItem
+              key={source.key}
+              source={source}
+              busy={busy === source.key}
+              onToggle={() => void toggle(source)}
+              onRemove={() => void remove(source)}
+            />
+          ))}
         </SheetBody>
       </SheetContent>
     </Sheet>

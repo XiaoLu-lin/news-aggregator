@@ -2,26 +2,22 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { fetchSources } from '@/service'
+import { ConnIndicator } from '@/components/ConnIndicator'
+import { EmptyState } from '@/components/EmptyState'
 import { NewsCard } from '@/components/NewsCard'
+import { SearchInput } from '@/components/SearchInput'
 import { SourceDrawer } from '@/components/SourceDrawer'
 import { useEventStream } from '@/hooks/useEventStream'
 import { useNewsFeed } from '@/hooks/useNewsFeed'
-import type { ConnStatus, SourceInfo } from '@/types'
+import type { SourceInfo } from '@/types'
 
 /** 每页条数。太大首屏慢，太小滚动时频繁请求。 */
 const PAGE_SIZE = 30
 /** 距离底部还剩几条时就预取下一页。 */
 const PREFETCH = 4
-
-const CONN_LABEL: Record<ConnStatus, string> = {
-  live: '实时',
-  connecting: '连接中',
-  error: '已断开',
-}
 
 /**
  * 聚合快讯页。
@@ -127,16 +123,6 @@ export function NewsPage() {
 
   const runningCount = sources.filter((s) => s.enabled).length
 
-  /** 源筛选按钮：纵向列表，窄屏转为横向滚动胶囊。 */
-  const sourceBtn = (active: boolean): string =>
-    cn(
-      'h-auto w-full justify-start rounded-md px-2.5 py-1 text-[13px] font-normal text-text-2',
-      'hover:bg-[var(--hover)] hover:text-foreground',
-      active && 'bg-[#f1f3f6] font-medium text-foreground',
-      'max-[820px]:w-auto max-[820px]:shrink-0 max-[820px]:rounded-full max-[820px]:border max-[820px]:border-border max-[820px]:px-2.5',
-      active && 'max-[820px]:border-primary max-[820px]:bg-primary max-[820px]:text-primary-foreground',
-    )
-
   return (
     <>
       <main className="mx-auto flex min-h-0 w-full max-w-[1000px] flex-1 items-stretch px-6 max-[820px]:max-w-[720px] max-[820px]:flex-col max-[640px]:px-3.5">
@@ -147,40 +133,13 @@ export function NewsPage() {
             'max-[820px]:gap-2.5 max-[820px]:border-r-0 max-[820px]:border-b max-[820px]:py-3',
           )}
         >
-          <div
-            className={cn(
-              'flex h-[30px] w-full shrink-0 items-center gap-1.5 rounded-full border border-border',
-              'bg-background px-2.5 text-text-3 transition-colors focus-within:border-[#b9c6d6]',
-              'max-[820px]:w-[170px] max-[640px]:w-[132px]',
-            )}
-          >
-            <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true" className="shrink-0">
-              <circle cx="5.5" cy="5.5" r="4" fill="none" stroke="currentColor" strokeWidth="1.4" />
-              <path
-                d="M8.6 8.6 L11.4 11.4"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
-            </svg>
-            <Input
-              value={input}
-              onChange={(ev) => setInput(ev.target.value)}
-              placeholder="搜索标题或正文"
-              spellCheck={false}
-              aria-label="搜索快讯"
-            />
-            {input && (
-              <button
-                type="button"
-                className="shrink-0 px-0.5 text-[11px] leading-none text-text-3 hover:text-foreground"
-                onClick={() => setInput('')}
-                aria-label="清除"
-              >
-                ✕
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={input}
+            onChange={setInput}
+            placeholder="搜索标题或正文"
+            ariaLabel="搜索快讯"
+            className="max-[820px]:w-[170px] max-[640px]:w-[132px]"
+          />
 
           <nav
             className={cn(
@@ -191,8 +150,9 @@ export function NewsPage() {
             aria-label="按数据源筛选"
           >
             <Button
-              variant="ghost"
-              className={sourceBtn(activeSource === null)}
+              variant="nav"
+              size="nav"
+              active={activeSource === null}
               onClick={() => setActiveSource(null)}
             >
               全部
@@ -200,8 +160,9 @@ export function NewsPage() {
             {enabledSources.map((source) => (
               <Button
                 key={source.key}
-                variant="ghost"
-                className={sourceBtn(activeSource === source.key)}
+                variant="nav"
+                size="nav"
+                active={activeSource === source.key}
                 // 再点一次同一个源就取消，回到全部源
                 onClick={() => setActiveSource((prev) => (prev === source.key ? null : source.key))}
               >
@@ -227,18 +188,7 @@ export function NewsPage() {
         <section className="flex min-w-0 flex-1 flex-col">
           {/* 页面级状态条：只对本页成立，所以放在页面里而不是顶栏 */}
           <div className="flex shrink-0 items-center gap-2 pt-[15px] pb-[3px]">
-            <span
-              className={cn(
-                'size-1.5 shrink-0 rounded-full',
-                status === 'live' && 'animate-pulse bg-[#16a34a]',
-                status === 'error' && 'animate-pulse bg-destructive',
-                status === 'connecting' && 'animate-pulse bg-[#d0a215]',
-              )}
-              aria-hidden="true"
-            />
-            <span className={cn('text-xs text-text-3', status === 'error' && 'text-destructive')}>
-              {CONN_LABEL[status]}
-            </span>
+            <ConnIndicator status={status} />
             <Button
               variant="outline"
               size="sm"
@@ -257,17 +207,19 @@ export function NewsPage() {
             ref={setScrollEl}
           >
             {main.loading ? (
-              <p className="py-16 text-center text-[13px] text-text-3">加载中…</p>
+              <EmptyState text="加载中…" />
             ) : rows.length === 0 ? (
-              <p className="py-16 text-center text-[13px] text-text-3">
-                {keyword
-                  ? `没有找到「${keyword}」相关的快讯`
-                  : activeSource
-                    ? `${sources.find((s) => s.key === activeSource)?.name ?? ''} 暂时没有快讯`
-                    : sources.length === 0
-                      ? '正在等后端就绪…'
-                      : '这个视图下暂时没有快讯'}
-              </p>
+              <EmptyState
+                text={
+                  keyword
+                    ? `没有找到「${keyword}」相关的快讯`
+                    : activeSource
+                      ? `${sources.find((s) => s.key === activeSource)?.name ?? ''} 暂时没有快讯`
+                      : sources.length === 0
+                        ? '正在等后端就绪…'
+                        : '这个视图下暂时没有快讯'
+                }
+              />
             ) : (
               <>
                 <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
