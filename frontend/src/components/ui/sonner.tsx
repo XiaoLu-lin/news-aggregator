@@ -15,11 +15,24 @@ function Toaster({ ...props }: ToasterProps) {
     <Sonner
       theme={theme}
       className="toaster group"
+      /* 不开 richColors 时 error/warning 只是普通底色 + 图标，显不出危险色 */
+      richColors
+      closeButton
       style={
         {
           '--normal-bg': 'var(--popover)',
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',
+          /* 危险/警告/成功色都取自项目 token，跟随明暗主题 */
+          '--error-bg': 'var(--danger-soft)',
+          '--error-text': 'var(--danger)',
+          '--error-border': 'var(--danger)',
+          '--warning-bg': 'var(--danger-soft)',
+          '--warning-text': 'var(--danger)',
+          '--warning-border': 'var(--danger)',
+          '--success-bg': 'var(--secondary)',
+          '--success-text': 'var(--foreground)',
+          '--success-border': 'var(--border)',
         } as React.CSSProperties
       }
       {...props}
