@@ -5,6 +5,17 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/hooks/useAuth'
 
+/** 前端表单校验：只管格式，接口返回的业务错误由 request 拦截器 toast 弹窗。 */
+function validate(username: string, password: string): string | null {
+  if (!username.trim()) return '请输入用户名'
+  if (username.trim().length < 3 || username.trim().length > 32) {
+    return '用户名需为 3–32 位'
+  }
+  if (!password) return '请输入密码'
+  if (password.length < 6) return '密码至少 6 位'
+  return null
+}
+
 export function LoginPage() {
   const { signIn } = useAuth()
   const navigate = useNavigate()
@@ -15,13 +26,18 @@ export function LoginPage() {
 
   const submit = async (ev: FormEvent): Promise<void> => {
     ev.preventDefault()
+    const problem = validate(username, password)
+    if (problem) {
+      setError(problem)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
       await signIn(username, password)
       navigate('/', { replace: true })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '登录失败')
+    } catch {
+      // 接口错误（含 401 密码错）已由 request 拦截器 toast 弹窗，这里不重复展示
     } finally {
       setBusy(false)
     }
@@ -32,10 +48,13 @@ export function LoginPage() {
       <Card className="w-full max-w-sm p-6">
         <h1 className="text-lg font-semibold text-foreground">登录</h1>
 
-        <form onSubmit={(ev) => void submit(ev)} className="mt-5 space-y-3">
+        <form onSubmit={(ev) => void submit(ev)} className="mt-5 space-y-3" noValidate>
           <Input
             value={username}
-            onChange={(ev) => setUsername(ev.target.value)}
+            onChange={(ev) => {
+              setUsername(ev.target.value)
+              if (error) setError(null)
+            }}
             placeholder="用户名"
             aria-label="用户名"
             autoComplete="username"
@@ -43,7 +62,10 @@ export function LoginPage() {
           />
           <Input
             value={password}
-            onChange={(ev) => setPassword(ev.target.value)}
+            onChange={(ev) => {
+              setPassword(ev.target.value)
+              if (error) setError(null)
+            }}
             type="password"
             placeholder="密码"
             aria-label="密码"
@@ -51,6 +73,7 @@ export function LoginPage() {
             className="h-9 rounded-md border border-border px-3"
           />
 
+          {/* 仅前端格式校验内联展示；接口错误走 toast */}
           {error && <p className="text-xs leading-[1.7] text-destructive">{error}</p>}
 
           <Button type="submit" className="w-full" disabled={busy}>

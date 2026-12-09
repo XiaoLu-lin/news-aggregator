@@ -68,8 +68,16 @@ export const request = new Fetch({
       return Promise.reject(error)
     }
 
-    // 401：未登录是正常态，路由守卫跳登录页，不弹 toast 打扰
+    // 401：默认弹窗告知用户（如登录失败「用户名或密码错误」）。
+    // fetchMe 静默恢复登录态时传了 showMessage:false，那种不弹——路由守卫会跳登录页。
     if (error.response?.status === HTTP_UNAUTHORIZED) {
+      const showMessage = (
+        error.config as { otherOptions?: { showMessage?: boolean } } | undefined
+      )?.otherOptions?.showMessage
+      if (showMessage !== false) {
+        const payload = error.response?.data as GlobalResponse<unknown> | undefined
+        toast.error(payload?.alertMsg || '登录已过期，请重新登录')
+      }
       return Promise.reject(error)
     }
 

@@ -5,6 +5,19 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/hooks/useAuth'
 
+/** 前端表单校验：只管格式，接口返回的业务错误由 request 拦截器 toast 弹窗。 */
+function validate(username: string, password: string, confirm: string): string | null {
+  if (!username.trim()) return '请输入用户名'
+  if (username.trim().length < 3 || username.trim().length > 32) {
+    return '用户名需为 3–32 位'
+  }
+  if (!password) return '请输入密码'
+  if (password.length < 6) return '密码至少 6 位'
+  if (!confirm) return '请再次输入密码'
+  if (password !== confirm) return '两次输入的密码不一致'
+  return null
+}
+
 export function RegisterPage() {
   const { signUp } = useAuth()
   const navigate = useNavigate()
@@ -16,8 +29,9 @@ export function RegisterPage() {
 
   const submit = async (ev: FormEvent): Promise<void> => {
     ev.preventDefault()
-    if (password !== confirm) {
-      setError('两次输入的密码不一致')
+    const problem = validate(username, password, confirm)
+    if (problem) {
+      setError(problem)
       return
     }
     setBusy(true)
@@ -25,8 +39,8 @@ export function RegisterPage() {
     try {
       await signUp(username, password)
       navigate('/', { replace: true })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '注册失败')
+    } catch {
+      // 接口错误（如用户名已存在）已由 request 拦截器 toast 弹窗，这里不重复展示
     } finally {
       setBusy(false)
     }
@@ -38,10 +52,13 @@ export function RegisterPage() {
         <h1 className="text-lg font-semibold text-foreground">注册</h1>
         <p className="mt-1 text-xs text-text-3">用户名 3–32 位，密码至少 6 位</p>
 
-        <form onSubmit={(ev) => void submit(ev)} className="mt-5 space-y-3">
+        <form onSubmit={(ev) => void submit(ev)} className="mt-5 space-y-3" noValidate>
           <Input
             value={username}
-            onChange={(ev) => setUsername(ev.target.value)}
+            onChange={(ev) => {
+              setUsername(ev.target.value)
+              if (error) setError(null)
+            }}
             placeholder="用户名"
             aria-label="用户名"
             autoComplete="username"
@@ -49,7 +66,10 @@ export function RegisterPage() {
           />
           <Input
             value={password}
-            onChange={(ev) => setPassword(ev.target.value)}
+            onChange={(ev) => {
+              setPassword(ev.target.value)
+              if (error) setError(null)
+            }}
             type="password"
             placeholder="密码"
             aria-label="密码"
@@ -58,7 +78,10 @@ export function RegisterPage() {
           />
           <Input
             value={confirm}
-            onChange={(ev) => setConfirm(ev.target.value)}
+            onChange={(ev) => {
+              setConfirm(ev.target.value)
+              if (error) setError(null)
+            }}
             type="password"
             placeholder="确认密码"
             aria-label="确认密码"
@@ -66,6 +89,7 @@ export function RegisterPage() {
             className="h-9 rounded-md border border-border px-3"
           />
 
+          {/* 仅前端格式校验内联展示；接口错误走 toast */}
           {error && <p className="text-xs leading-[1.7] text-destructive">{error}</p>}
 
           <Button type="submit" className="w-full" disabled={busy}>

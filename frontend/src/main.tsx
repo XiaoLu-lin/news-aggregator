@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider } from 'react-router-dom'
+import { Toaster } from 'sonner'
 import { AuthProvider } from '@/hooks/useAuth'
 import { ThemeProvider } from '@/hooks/useTheme'
 import { router } from './router'
@@ -13,6 +14,8 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <AuthProvider>
         <RouterProvider router={router} />
       </AuthProvider>
+      {/* 全局只挂一次：登录/注册页不在 AppLayout 下，也要能弹接口错误 */}
+      <Toaster position="top-center" />
     </ThemeProvider>
   </React.StrictMode>,
 )
