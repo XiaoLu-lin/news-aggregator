@@ -23,5 +23,21 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        // 把不常变的三方库单独拆出来：业务代码改动不会让它们的缓存失效，
+        // 顺带避免单个 chunk 超过 500 kB 的告警
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-radix': [
+            '@radix-ui/react-dialog',
+            '@radix-ui/react-navigation-menu',
+            '@radix-ui/react-slot',
+            '@radix-ui/react-switch',
+          ],
+          'vendor-ui': ['sonner', 'class-variance-authority', 'clsx', 'tailwind-merge'],
+        },
+      },
+    },
   },
 })

@@ -26,7 +26,6 @@ const buttonVariants = cva(
         soft: 'border border-[#dce6f2] bg-[#f5f9fd] text-ring hover:border-[#b9d3ed] hover:bg-[#e8f1fb]',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         link: 'text-ring underline-offset-4 hover:underline',
-        tab: 'rounded-full text-text-2 hover:text-foreground data-[active]:bg-background data-[active]:font-medium data-[active]:text-foreground data-[active]:shadow-[0_1px_3px_rgba(16,24,40,0.08)]',
         nav: 'justify-start rounded-md text-text-2 hover:bg-hover hover:text-foreground data-[active]:bg-[#f1f3f6] data-[active]:font-medium data-[active]:text-foreground',
       },
       size: {
@@ -35,7 +34,6 @@ const buttonVariants = cva(
         sm: 'h-7 rounded-full px-3 text-xs',
         default: 'h-[30px] rounded-full px-3.5 text-[12.5px]',
         icon: 'size-7 rounded-full',
-        tab: 'h-auto px-3.5 py-[5px] text-[12.5px] leading-[1.4] max-[820px]:px-2.5 max-[640px]:px-2 max-[640px]:text-xs',
         nav: 'h-auto w-full px-2.5 py-1 text-[13px] font-normal max-[820px]:w-auto max-[820px]:shrink-0 max-[820px]:rounded-full max-[820px]:border max-[820px]:border-border max-[820px]:px-2.5 max-[820px]:data-[active]:border-primary max-[820px]:data-[active]:bg-primary max-[820px]:data-[active]:text-primary-foreground',
       },
     },

@@ -1,5 +1,10 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
+import {
+  NavigationMenu,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+} from '@/components/ui/navigation-menu'
 
 const TABS = [
   { to: '/', label: '聚合快讯', end: true },
@@ -12,9 +17,10 @@ const TABS = [
  * 页面专属的操作（连接状态、数据源入口、数据来源标注）各自放在页面内部，
  * 这样切换路由时顶栏内容恒定。
  *
- * 导航用 Button(asChild) 包 NavLink，而不是 shadcn 的 Tabs：
- * Tabs 渲染成 <button>，会丢掉 <a> 的链接语义（中键新窗口 / cmd+click / 复制链接），
- * 它的 a11y 角色（tablist/tabpanel）也不是给路由跳转用的。
+ * 导航用 NavigationMenu（nav > ul > li > a），既不是 Tabs 也不是胶囊分段控件：
+ *   - Tabs 渲染成 <button>，会丢掉 <a> 的链接语义（中键新窗口 / cmd+click / 复制链接），
+ *     它的 a11y 角色 tablist/tabpanel 也不是给路由跳转用的；
+ *   - 胶囊是「同一页面内切换视图」的视觉语言，放在跨页导航上会被误读成筛选器。
  */
 export function TopBar() {
   const { pathname } = useLocation()
@@ -26,21 +32,22 @@ export function TopBar() {
         <h1 className="text-[15px] font-semibold tracking-[0.2px]">财经快讯</h1>
       </div>
 
-      <nav
-        className="flex items-center gap-0.5 rounded-full bg-[#f4f6f9] p-0.75 max-[820px]:ml-3 max-[640px]:ml-2"
-        aria-label="主导航"
-      >
-        {TABS.map((tab) => {
-          const active = tab.end ? pathname === tab.to : pathname.startsWith(tab.to)
-          return (
-            <Button key={tab.to} asChild variant="tab" size="tab" active={active}>
-              <NavLink to={tab.to} end={tab.end}>
-                {tab.label}
-              </NavLink>
-            </Button>
-          )
-        })}
-      </nav>
+      <NavigationMenu aria-label="主导航" className="max-[820px]:ml-2">
+        <NavigationMenuList>
+          {TABS.map((tab) => {
+            const active = tab.end ? pathname === tab.to : pathname.startsWith(tab.to)
+            return (
+              <NavigationMenuItem key={tab.to}>
+                <NavigationMenuLink asChild active={active}>
+                  <NavLink to={tab.to} end={tab.end}>
+                    {tab.label}
+                  </NavLink>
+                </NavigationMenuLink>
+              </NavigationMenuItem>
+            )
+          })}
+        </NavigationMenuList>
+      </NavigationMenu>
     </header>
   )
 }
