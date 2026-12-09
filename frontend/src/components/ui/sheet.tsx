@@ -10,7 +10,12 @@ function SheetOverlay({ className, ...props }: ComponentProps<typeof DialogPrimi
   return (
     <DialogPrimitive.Overlay
       data-slot="sheet-overlay"
-      className={cn('fixed inset-0 z-[60] bg-[rgba(17,20,24,0.16)]', className)}
+      className={cn(
+        'fixed inset-0 z-[60] bg-[rgba(17,20,24,0.16)]',
+        'data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        'data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
+        className,
+      )}
       {...props}
     />
   )
@@ -30,6 +35,8 @@ function SheetContent({
         className={cn(
           'fixed top-0 right-0 bottom-0 z-[61] flex w-[430px] max-w-[94vw] flex-col',
           'border-l border-border bg-background shadow-[-8px_0_28px_rgba(16,24,40,0.07)]',
+          'data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=open]:duration-200',
+          'data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=closed]:duration-200',
           className,
         )}
         {...props}

@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* shadcn 组件的进出场动画（抽屉、弹层）依赖它 */
+@import "tw-animate-css";
 
 /* shadcn 语义变量：值全部取自项目原设计。
    注意 --muted / --accent 在原项目里是「文字灰」「红色」，语义与 shadcn 相反，
