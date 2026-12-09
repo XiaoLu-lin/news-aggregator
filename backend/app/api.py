@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, or_, select, update
 
+from .calendar import calendar_cache
 from .config import settings
 from .db import News, SessionLocal, Source
 from .scheduler import to_dict
@@ -314,6 +315,27 @@ async def rss_preview(request: Request, url: str = Query(min_length=8)) -> dict[
             {"title": it.title, "ctime": it.ctime, "url": it.url} for it in items[:3]
         ],
     }
+
+
+@router.get("/api/calendar")
+async def api_calendar(
+    request: Request,
+    period: Literal["today", "week"] = Query(default="today", alias="range"),
+) -> dict[str, Any]:
+    """财经日历事件清单（单数据源：东方财富）。
+
+    和快讯接口刻意分开：日历按需拉取 + 进程内缓存，不落 news 表。
+    源站挂了就明确报错，不返回空清单，免得被误读成「今天没安排」。
+    """
+    try:
+        async with asyncio.timeout(25):
+            return dict(await calendar_cache.get(request.app.state.manager.client, period))
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="财经日历源站响应超时，请稍后重试") from exc
+    except Exception as exc:  # noqa: BLE001 - 源站故障要把原因原样带给前端
+        raise HTTPException(
+            status_code=502, detail=f"财经日历暂时不可用：{type(exc).__name__}: {exc}"
+        ) from exc
 
 
 @router.get("/events")
