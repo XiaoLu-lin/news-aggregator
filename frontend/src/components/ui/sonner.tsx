@@ -20,6 +20,8 @@ function Toaster({ ...props }: ToasterProps) {
       closeButton
       style={
         {
+          /* Sonner 默认 356px 偏宽，收窄成更紧凑的提示条 */
+          '--width': '300px',
           '--normal-bg': 'var(--popover)',
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',

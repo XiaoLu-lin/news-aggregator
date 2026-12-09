@@ -137,4 +137,10 @@
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
+
+  /* toast 本体比 Sonner 默认的 16px padding / 13px 字号再收一点 */
+  [data-sonner-toast][data-styled='true'] {
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
 }
