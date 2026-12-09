@@ -1,4 +1,7 @@
-"""应用入口。
+"""应用入口——只做装配。
+
+建表、种子、采集器、清理任务的生命周期在这里；具体接口分散在
+modules/*/router.py，异常映射在 core/exception.py，这里只负责挂载。
 
 注意：必须单 worker 运行（uvicorn app.main:app 默认即单进程）。
 多 worker 会导致每个进程各起一套采集协程，重复请求源站且内存状态分裂。
@@ -13,14 +16,17 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import router
-from .config import settings
-from .db import SessionLocal, init_db
-from .hub import Hub
-from .manager import SourceManager
-from .retention import retention_loop
-from .scheduler import new_client
-from .sources import seed_builtin
+from .core.config import settings
+from .core.exception import register_exception_handlers
+from .infra.database import SessionLocal, init_db
+from .infra.hub import Hub
+from .modules.calendar.router import router as calendar_router
+from .modules.ingestion.manager import SourceManager
+from .modules.ingestion.registry import seed_builtin
+from .modules.ingestion.router import router as ingestion_router
+from .modules.ingestion.scheduler import new_client
+from .modules.news.retention import retention_loop
+from .modules.news.router import router as news_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -63,13 +69,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="多源财经快讯聚合", version="0.1.0", lifespan=lifespan)
+
+# 业务异常统一在这里映射成 JSON，路由层只抛 ApplicationError 子类
+register_exception_handlers(app)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(router)
+
+# 一个业务域一个 router，这里只负责挂载
+app.include_router(news_router)
+app.include_router(ingestion_router)
+app.include_router(calendar_router)
 
 
 if __name__ == "__main__":

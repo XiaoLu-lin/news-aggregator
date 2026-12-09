@@ -13,20 +13,20 @@ from typing import Any
 
 from sqlalchemy import select
 
-from ..db import SessionLocal, Source
-
-from .base import BaseSource, RawNews
-from .chinastarmarket import ChinastarmarketSource
-from .cls import ClsSource
-from .eastmoney import EastMoneySource
-from .gelonghui import GelonghuiSource
-from .jin10 import Jin10Source
-from .jiuyan import JiuyanSource
-from .rss import RssSource
-from .sina import SinaSource
-from .stcn import StcnSource
-from .ths import ThsSource
-from .wscn import WscnSource
+from ...infra.database import SessionLocal
+from .adapters.base import BaseSource, RawNews
+from .adapters.chinastarmarket import ChinastarmarketSource
+from .adapters.cls import ClsSource
+from .adapters.eastmoney import EastMoneySource
+from .adapters.gelonghui import GelonghuiSource
+from .adapters.jin10 import Jin10Source
+from .adapters.jiuyan import JiuyanSource
+from .adapters.rss import RssSource
+from .adapters.sina import SinaSource
+from .adapters.stcn import StcnSource
+from .adapters.ths import ThsSource
+from .adapters.wscn import WscnSource
+from .models import Source
 
 #: 类型 -> 适配器类。内置源的类型名与它的 key 同名。
 ADAPTERS: dict[str, type[BaseSource]] = {

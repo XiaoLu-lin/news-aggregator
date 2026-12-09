@@ -16,10 +16,12 @@ import httpx
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from .db import News, Source
+from ...infra.hub import Hub
+from ..news.models import News
+from ..news.serializers import to_dict
+from .adapters.base import BaseSource, RawNews
 from .dedup import fingerprint
-from .hub import Hub
-from .sources.base import BaseSource, RawNews
+from .models import Source
 
 logger = logging.getLogger(__name__)
 
@@ -36,32 +38,6 @@ def new_client() -> httpx.AsyncClient:
         headers={"User-Agent": USER_AGENT},
         follow_redirects=True,
     )
-
-
-def to_dict(record: News, verified: int = 1) -> dict[str, Any]:
-    """ORM 记录转前端需要的字典。"""
-    try:
-        tags = json.loads(record.tags or "[]")
-    except json.JSONDecodeError:
-        tags = []
-    try:
-        stocks = json.loads(record.stocks or "[]")
-    except json.JSONDecodeError:
-        stocks = []
-    return {
-        "id": record.id,
-        "source": record.source,
-        "source_name": record.source_name,
-        "title": record.title,
-        "content": record.content,
-        "ctime": record.ctime,
-        "important": record.important,
-        "tags": tags,
-        "reading": record.reading,
-        "url": record.url,
-        "stocks": stocks,
-        "verified": verified,
-    }
 
 
 async def verify_counts(session: Any, fps: set[str]) -> dict[str, int]:

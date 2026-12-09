@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import pytest
 
-from app.api import _parse_cursor
+from app.modules.news.service import parse_cursor
 
 
 def test_cursor_with_colon_in_id() -> None:
     """id 里带冒号时，只切第一个冒号，后面整体作为 id。"""
-    assert _parse_cursor("1796608775:gelonghui:2797240") == (
+    assert parse_cursor("1796608775:gelonghui:2797240") == (
         1796608775,
         "gelonghui:2797240",
     )
@@ -23,15 +23,15 @@ def test_cursor_with_colon_in_id() -> None:
 
 def test_cursor_simple() -> None:
     """普通形态。"""
-    assert _parse_cursor("1796608775:2554360") == (1796608775, "2554360")
+    assert parse_cursor("1796608775:2554360") == (1796608775, "2554360")
 
 
 @pytest.mark.parametrize("value", [None, "", "1796608775", "abc:def", ":x"])
 def test_cursor_invalid_returns_none(value: str | None) -> None:
     """非法游标一律当「没有游标」处理，回到第一页而不是报错。"""
-    assert _parse_cursor(value) is None
+    assert parse_cursor(value) is None
 
 
 def test_cursor_garbage_ctime() -> None:
     """ctime 不是数字时不抛异常。"""
-    assert _parse_cursor("not-a-number:someid") is None
+    assert parse_cursor("not-a-number:someid") is None

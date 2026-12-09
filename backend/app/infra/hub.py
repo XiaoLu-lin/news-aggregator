@@ -45,3 +45,6 @@ class Hub:
                     queue.put_nowait(item)
                 except (asyncio.QueueEmpty, asyncio.QueueFull):
                     pass
+
+
+__all__ = ["Hub"]

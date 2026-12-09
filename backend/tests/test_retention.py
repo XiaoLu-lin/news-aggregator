@@ -15,8 +15,9 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app import retention
-from app.db import Base, News
+from app.infra.database import Base
+from app.modules.news import retention
+from app.modules.news.models import News
 
 ROWS = 2400
 EXPIRED = 1600

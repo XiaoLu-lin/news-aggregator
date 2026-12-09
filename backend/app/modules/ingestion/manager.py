@@ -15,10 +15,11 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from .db import Source
-from .hub import Hub
+from ...infra.hub import Hub
+from . import registry
+from .adapters.base import BaseSource
+from .models import Source
 from .scheduler import run_source
-from .sources import BaseSource, build
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class SourceManager:
         if row.id in self.tasks:
             return
         try:
-            source = build(row)
+            source = registry.build(row)
         except RuntimeError as exc:  # 配置指向了没注册的类型
             logger.warning("[%s] 建源失败：%s", row.id, exc)
             return

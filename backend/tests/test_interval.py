@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.sources import MAX_INTERVAL, clamp_interval
+from app.modules.ingestion.registry import MAX_INTERVAL, clamp_interval
 
 
 def test_ths_floor() -> None:

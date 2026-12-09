@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from app.sources.jin10 import Jin10Source, clean_content
+from app.modules.ingestion.adapters.jin10 import Jin10Source, clean_content
 
 CST = timezone(timedelta(hours=8))
 

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from collections import deque
 
-from app.api import DEGRADE_FAIL_RATIO, DEGRADE_MIN_SAMPLES, degraded_keys
-from app.scheduler import MAX_ERROR_BACKOFF, next_error_backoff
+from app.modules.ingestion.router import DEGRADE_FAIL_RATIO, DEGRADE_MIN_SAMPLES, degraded_keys
+from app.modules.ingestion.scheduler import MAX_ERROR_BACKOFF, next_error_backoff
 
 
 class FakeSource:
