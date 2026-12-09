@@ -9,6 +9,7 @@ from ...core.security import create_access_token
 from ...infra.database import SessionLocal
 from ..ingestion.models import Source
 from ..ingestion.registry import seed_builtin
+from ..security import service as security
 from sqlalchemy import select
 from . import service
 from .dependencies import get_current_user
@@ -40,8 +41,12 @@ async def register(
     body: RegisterRequest, response: Response, request: Request
 ) -> dict[str, object]:
     """注册即登录：建号后直接下发 cookie 并返回用户信息。"""
+    ip = security.client_ip(request)
     async with SessionLocal() as session:
+        # 封杀只挡注册：同 IP 1 小时内满 3 个账号后拒绝后续注册
+        await security.ensure_register_allowed(session, ip)
         user = await service.register(session, body.username, body.password)
+        await security.note_register(session, ip)
         await session.commit()
     # 新用户要有自己的一份默认源配置，否则进来是空的。
     # 补种只写库，必须再唤醒采集器——否则进程不重启就永远 running=[]。
@@ -57,8 +62,20 @@ async def login(
     body: LoginRequest, response: Response, request: Request
 ) -> dict[str, object]:
     """用户名 + 密码登录，成功后下发 cookie。"""
+    ip = security.client_ip(request)
+    # 与 authenticate 用同一个规范化用户名，否则 " alice " 与 "alice" 会记成两条，
+    # 带空格就能绕开锁定计数
+    username = body.username.strip()
     async with SessionLocal() as session:
-        user = await service.authenticate(session, body.username, body.password)
+        # 同 (ip, 用户名) 连续错 3 次会锁定 1 分钟，锁定期间一律拒绝尝试
+        await security.ensure_login_allowed(session, ip, username)
+        user = await service.authenticate(session, username, body.password)
+        if user is None:
+            await security.note_login_failure(session, ip, username)
+            await session.commit()  # 失败计数必须落库，不能随异常回滚
+        else:
+            await security.clear_login_failures(session, ip, username)
+            await session.commit()
     # 用户不存在与密码错误返回同一句话，避免枚举账号
     if user is None:
         raise UnauthorizedError("用户名或密码错误")

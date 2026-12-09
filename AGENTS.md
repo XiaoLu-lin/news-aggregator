@@ -32,6 +32,7 @@ backend/app/
 ├── infra/         # engine/session/init_db/SSE Hub；不认识业务表
 └── modules/<域>/  # router + service + models(有表才建) + schema(补列) + ...
                    # ingestion/ 另有 adapters/ registry scheduler manager dedup
+                   # security/ 无 router，纯 service，由 auth 路由调用
 
 frontend/src/
 ├── components/              # 只放跨页复用：EmptyState + ui/(shadcn 封装)
@@ -79,6 +80,8 @@ frontend/src/
 
 - 全新环境直接 `pnpm add` 会只写 lock 不写 `package.json`：手动改 `package.json` → `pnpm install --lockfile-only` → `npm install` → 删 `package-lock.json`。
 - Vite `504 Outdated Optimize Dep`：停前端 → `rm -rf frontend/node_modules/.vite` → 重启。
+- 计数/锁定类时间字段用 Unix 秒整数：SQLite 的 `DateTime(timezone=True)` 读回丢 tzinfo，aware/naive 比较会报错。
+- 安全 IP 取 `X-Real-IP` → `X-Forwarded-For` → socket；仅当前端反代是唯一入口时这些头才可信任。
 
 ## 边界与检查
 

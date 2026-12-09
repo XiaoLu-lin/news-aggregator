@@ -17,6 +17,7 @@
 - **源可配置**：启停、改名、拖拽排序都存在库里，改完即时生效，不用重启
 - **自愈**：单源失败走指数退避，连续无更新自动降频，不影响其他源
 - **财经日历**：东方财富单一数据源，`today` / `week` 两个视图，进程内 TTL 缓存
+- **防滥用**：同账号同 IP 密码连错 3 次锁定 1 分钟；同 IP 1 小时内注册满 3 个账号即封杀，过期记录每 45 天清理
 - **多用户隔离**：httpOnly cookie + JWT，源配置按用户隔离，快讯全局共享不重复抓取
 - **明暗主题**：跟随系统偏好，可手动切换并记住选择
 
@@ -29,7 +30,7 @@
 | 前端 UI | shadcn/ui (Radix) · lucide-react · sonner · dnd-kit · react-router-dom 7 |
 | 请求层 | axios（`utils/request/` 封装：请求去重 + 统一错误提示） |
 | 部署 | Docker Compose · Nginx（静态托管 + SSE 反代） |
-| 测试 | pytest（87 项，覆盖分页游标 / 间隔夹紧 / 退避与健康判定 / RSS 解析 / 种子认领 / 响应包裹与路由注解） |
+| 测试 | pytest（96 项，覆盖分页游标 / 间隔夹紧 / 退避与健康判定 / RSS 解析 / 种子认领 / 响应包裹与路由注解 / 登录锁定与注册封杀） |
 
 ## 数据源
 
@@ -112,8 +113,8 @@ cd frontend && pnpm build
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/auth/register` | 注册即登录，下发 httpOnly cookie |
-| `POST /api/auth/login` | 用户名 + 密码登录 |
+| `POST /api/auth/register` | 注册即登录，下发 httpOnly cookie；同 IP 1 小时满 3 个账号后拒绝 |
+| `POST /api/auth/login` | 用户名 + 密码登录；同账号同 IP 连错 3 次后锁定 1 分钟 |
 | `POST /api/auth/logout` | 清除登录 cookie（幂等） |
 | `GET /api/auth/me` | 当前用户，用于刷新页面后恢复登录态 |
 | `GET /api/news` | 分页查询。`limit` / `before`（游标）/ `q` / `source` / `important` |

@@ -28,6 +28,7 @@ from .modules.ingestion.router import router as ingestion_router
 from .modules.ingestion.scheduler import new_client
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
+from .modules.security.service import cleanup_loop as security_cleanup_loop
 
 logging.basicConfig(
     level=logging.INFO,
@@ -55,12 +56,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     retention_task = asyncio.create_task(
         retention_loop(SessionLocal, settings.retention_days), name="retention"
     )
+    # 安全记录清理：启动时先清一次，之后每 45 天一次
+    security_task = asyncio.create_task(
+        security_cleanup_loop(SessionLocal), name="security-cleanup"
+    )
 
     try:
         yield
     finally:
         retention_task.cancel()
-        await asyncio.gather(retention_task, return_exceptions=True)
+        security_task.cancel()
+        await asyncio.gather(retention_task, security_task, return_exceptions=True)
         await manager.shutdown()
         await client.aclose()
         logger.info("采集已停止")
