@@ -1,10 +1,9 @@
-import { useVirtualizer } from '@tanstack/react-virtual'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { fetchSources } from '@/service'
+import { fetchSources } from '@/api-services/modules/news'
 import { ConnIndicator } from '@/components/ConnIndicator'
 import { EmptyState } from '@/components/EmptyState'
 import { NewsCard } from '@/components/NewsCard'
@@ -16,8 +15,8 @@ import type { SourceInfo } from '@/types'
 
 /** 每页条数。太大首屏慢，太小滚动时频繁请求。 */
 const PAGE_SIZE = 30
-/** 距离底部还剩几条时就预取下一页。 */
-const PREFETCH = 4
+/** 距离底部还有多少像素时预取下一页，避免滚到底才请求出现空档。 */
+const PREFETCH_PX = 400
 
 /**
  * 聚合快讯页。
@@ -36,7 +35,11 @@ export function NewsPage() {
   const [input, setInput] = useState('')
   const [keyword, setKeyword] = useState('')
 
-  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  // 普通列表：卡片高度随「标题 / 正文行数 / 股票标签 / 展开全文」变化，
+  // 虚拟滚动按固定估值定位会在测量前后跳变，导致重叠和忽大忽小的间距。
+  // 每页才 30 条，直接渲染即可，滚动容器和触底哨兵各用一个 ref。
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const sentinelRef = useRef<HTMLDivElement>(null)
 
   // 搜索防抖：停止输入 300ms 后才真正查询
   useEffect(() => {
@@ -76,7 +79,8 @@ export function NewsPage() {
 
   const loadSources = useCallback(async (): Promise<void> => {
     try {
-      setSources(await fetchSources())
+      const res = await fetchSources.fetch()
+      setSources(res.data.data?.items ?? [])
     } catch {
       // 后端抖动时保留上一次的源列表，不要把界面清空
     }
@@ -104,22 +108,21 @@ export function NewsPage() {
     [main.items, enabledKeys, sources.length],
   )
 
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollEl,
-    estimateSize: () => 170,
-    overscan: 6,
-  })
-
-  const virtualItems = virtualizer.getVirtualItems()
-  const lastIndex = virtualItems.length ? virtualItems[virtualItems.length - 1].index : 0
-
-  // 滚到接近底部就悄悄取下一页
+  // 触底加载：哨兵进入视口（提前 PREFETCH_PX）就取下一页。
+  // 用 IntersectionObserver 而非 scroll 事件，不必自己算高度，也不需要节流。
   const loadMore = main.loadMore
   useEffect(() => {
-    if (!main.hasMore || main.loading || main.loadingMore) return
-    if (lastIndex >= rows.length - PREFETCH) loadMore()
-  }, [lastIndex, rows.length, main.hasMore, main.loading, main.loadingMore, loadMore])
+    const sentinel = sentinelRef.current
+    if (!sentinel || !main.hasMore || main.loading || main.loadingMore) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) loadMore()
+      },
+      { root: scrollRef.current, rootMargin: `0px 0px ${PREFETCH_PX}px 0px` },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [main.hasMore, main.loading, main.loadingMore, loadMore, rows.length > 0])
 
   const runningCount = sources.filter((s) => s.enabled).length
 
@@ -204,7 +207,7 @@ export function NewsPage() {
 
           <div
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-[18px] pb-2 [scrollbar-width:thin]"
-            ref={setScrollEl}
+            ref={scrollRef}
           >
             {main.loading ? (
               <EmptyState text="加载中…" />
@@ -222,28 +225,15 @@ export function NewsPage() {
               />
             ) : (
               <>
-                <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-                  {virtualItems.map((vi) => {
-                    const item = rows[vi.index]
-                    return (
-                      <div
-                        key={item.id}
-                        data-index={vi.index}
-                        ref={virtualizer.measureElement}
-                        style={{
-                          position: 'absolute',
-                          top: 0,
-                          left: 0,
-                          width: '100%',
-                          transform: `translateY(${vi.start}px)`,
-                          paddingBottom: 10,
-                        }}
-                      >
-                        <NewsCard item={item} />
-                      </div>
-                    )
-                  })}
-                </div>
+                <ul className="flex flex-col gap-2.5">
+                  {rows.map((item) => (
+                    <li key={item.id}>
+                      <NewsCard item={item} />
+                    </li>
+                  ))}
+                </ul>
+                {/* 触底哨兵：进入视口就预取下一页 */}
+                <div ref={sentinelRef} aria-hidden="true" />
                 {main.loadingMore && (
                   <p className="py-4 text-center text-xs text-text-3">加载更多…</p>
                 )}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { createRssSource, previewRss } from '@/service'
+import { createRssSource, previewRss } from '@/api-services/modules/news'
 import type { RssPreview } from '@/types'
 
 interface Props {
@@ -40,7 +40,8 @@ export function AddSourceForm({ onAdded, notify }: Props) {
     setPending(true)
     setPreview(null)
     try {
-      setPreview(await previewRss(target))
+      const res = await previewRss.fetch({ url: target })
+      setPreview(res.data.data ?? null)
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err))
     } finally {
@@ -57,7 +58,7 @@ export function AddSourceForm({ onAdded, notify }: Props) {
     }
     setPending(true)
     try {
-      await createRssSource({ name: finalName, url: finalUrl })
+      await createRssSource.fetch({ name: finalName, url: finalUrl })
       await onAdded()
       notify(`已添加「${finalName}」`)
       reset()

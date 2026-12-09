@@ -1,3 +1,6 @@
+import { GripVertical } from 'lucide-react'
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { SOURCE_COLORS, sourceStatus } from '@/lib/source'
@@ -11,12 +14,43 @@ interface Props {
   onRemove: () => void
 }
 
-/** 抽屉里的一行源：开关 + 品牌色点 + 名称 + 状态 + 删除。 */
+/** 抽屉里的一行源：拖拽手柄 + 开关 + 品牌色点 + 名称 + 状态 + 删除。 */
 export function SourceItem({ source, busy, onToggle, onRemove }: Props) {
   const tone = sourceStatus(source)
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: source.key,
+  })
 
   return (
-    <div className="flex items-center gap-2.5 border-b border-border py-3">
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        'flex items-center gap-1.5 border-b border-border py-3',
+        isDragging && 'z-10 bg-background opacity-70',
+      )}
+    >
+      {/* 拖拽只由手柄触发，点开关/删除不会误拖动 */}
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        {...attributes}
+        {...listeners}
+        className="shrink-0 cursor-grab touch-none rounded p-1 text-text-3 hover:text-foreground active:cursor-grabbing"
+        aria-label={`拖动 ${source.name} 调整顺序`}
+        title="拖动调整顺序"
+      >
+        <GripVertical className="size-4" aria-hidden="true" />
+      </button>
+
       <Switch
         checked={source.enabled}
         disabled={busy}
@@ -37,7 +71,7 @@ export function SourceItem({ source, busy, onToggle, onRemove }: Props) {
       <span
         className={cn(
           'shrink-0 text-[11.5px] whitespace-nowrap',
-          tone.tone === 'ok' && 'text-[#15803d]',
+          tone.tone === 'ok' && 'text-[#15803d] dark:text-[#4ade80]',
           tone.tone === 'warn' && 'text-destructive',
           tone.tone === 'off' && 'text-text-3',
         )}

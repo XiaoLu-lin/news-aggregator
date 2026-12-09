@@ -52,9 +52,13 @@ export function NewsCard({ item }: Props) {
       onClick={() => overflow && setOpen((v) => !v)}
       className={cn(
         'px-4 py-3.5 transition-[border-color,box-shadow]',
-        'hover:border-input hover:shadow-[0_1px_4px_rgba(16,24,40,0.05)]',
+        // hover 只改上/右/下三边：左边框留给「加红」的红条独占，
+        // 否则 hover:border-input 的特异性更高，会把红条冲成灰色
+        'hover:border-y-input hover:border-r-input hover:shadow-[0_1px_4px_rgba(16,24,40,0.05)]',
         // 加红只用左侧 3px 红条表达，标题保持黑色
-        item.important && 'border-l-[3px] border-l-destructive pl-[13px]',
+        item.important
+          ? 'border-l-[3px] border-l-destructive pl-[13px]'
+          : 'hover:border-l-input',
         overflow && 'cursor-pointer',
       )}
     >
@@ -82,9 +86,9 @@ export function NewsCard({ item }: Props) {
               // 红涨绿跌，跟国内行情软件一致
               const tone =
                 stock.change > 0
-                  ? 'text-[#d13b3b]'
+                  ? 'text-[#d13b3b] dark:text-[#f87171]'
                   : stock.change < 0
-                    ? 'text-[#16a34a]'
+                    ? 'text-[#16a34a] dark:text-[#4ade80]'
                     : 'text-text-3'
               return (
                 <Badge

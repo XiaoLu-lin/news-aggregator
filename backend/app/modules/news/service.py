@@ -7,6 +7,8 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infra.database import SessionLocal
+from ..ingestion.models import Source
+from ..ingestion.registry import source_key
 from .models import News
 from .serializers import to_dict
 
@@ -34,12 +36,24 @@ def parse_cursor(raw: str | None) -> tuple[int, str] | None:
         return None
 
 
+async def user_enabled_sources(user_id: str) -> list[str]:
+    """查该用户启用的原始源键，用于快讯查询与 SSE 过滤。"""
+    async with SessionLocal() as session:
+        rows = (
+            await session.execute(
+                select(Source).where(Source.user_id == user_id, Source.enabled.is_(True))
+            )
+        ).scalars()
+        return [source_key(row) for row in rows]
+
+
 async def query_news(
     limit: int,
     sources: list[str] | None = None,
     important: bool = False,
     keyword: str | None = None,
     before: str | None = None,
+    allowed_sources: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], bool, str | None]:
     """按游标分页查询快讯，并一次性补上每条的多源互证数。
 
@@ -49,12 +63,15 @@ async def query_news(
         important: 是否只看重要（加红）条目。
         keyword: 标题/正文关键词，None 或空串表示不搜。
         before: 上一页最后一条的游标 "ctime:id"，用于取更旧的一页。
+        allowed_sources: 当前用户有权看到的源键；None 表示不过滤（仅内部使用）。
 
     Returns:
         (条目列表, 是否还有下一页, 下一页游标)
     """
     async with SessionLocal() as session:
         stmt = select(News).order_by(News.ctime.desc(), News.id.desc())
+        if allowed_sources is not None:
+            stmt = stmt.where(News.source.in_(allowed_sources))
         if sources:
             stmt = stmt.where(News.source.in_(sources))
         if important:
@@ -108,4 +125,4 @@ async def sync_source_name(session: AsyncSession, key: str, name: str) -> None:
     await session.execute(update(News).where(News.source == key).values(source_name=name))
 
 
-__all__ = ["parse_cursor", "query_news", "sync_source_name"]
+__all__ = ["parse_cursor", "query_news", "sync_source_name", "user_enabled_sources"]

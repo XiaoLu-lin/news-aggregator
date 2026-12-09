@@ -1,4 +1,13 @@
 import { useState } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -8,7 +17,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { deleteSource, patchSource } from '@/service'
+import {
+  deleteSource,
+  patchSource,
+  reorderSources,
+} from '@/api-services/modules/news'
 import type { SourceInfo } from '@/types'
 import { AddSourceForm } from './AddSourceForm'
 import { SourceItem } from './SourceItem'
@@ -32,12 +45,31 @@ interface Props {
 export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Props) {
   const [busy, setBusy] = useState<string | null>(null)
 
+  // 移动 8px 才算拖拽，避免点开关/删除按钮时误触发
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+  )
+
+  const onDragEnd = async (event: DragEndEvent): Promise<void> => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const from = sources.findIndex((s) => s.key === active.id)
+    const to = sources.findIndex((s) => s.key === over.id)
+    if (from < 0 || to < 0) return
+    try {
+      await reorderSources.fetch({ keys: arrayMove(sources, from, to).map((s) => s.key) })
+      await onChanged()
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   const toggle = async (source: SourceInfo): Promise<void> => {
     const next = !source.enabled
     setBusy(source.key)
     try {
       // 采集与显示始终保持一致：使用者只需要「这个源要不要」
-      await patchSource(source.key, { enabled: next, visible: next })
+      await patchSource.fetch({ key: source.key, enabled: next, visible: next })
       await onChanged()
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err))
@@ -52,7 +84,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
     }
     setBusy(source.key)
     try {
-      await deleteSource(source.key)
+      await deleteSource.fetch({ key: source.key })
       await onChanged()
       notify(`已删除「${source.name}」`)
     } catch (err) {
@@ -68,7 +100,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
         <SheetHeader>
           <div>
             <SheetTitle>数据源</SheetTitle>
-            <SheetDescription>关掉的源不再抓取，也不出现在列表里</SheetDescription>
+            <SheetDescription>拖动左侧手柄可调整数据源顺序</SheetDescription>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭" className="text-sm">
             ✕
@@ -78,15 +110,26 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
         <SheetBody>
           <AddSourceForm onAdded={onChanged} notify={notify} />
 
-          {sources.map((source) => (
-            <SourceItem
-              key={source.key}
-              source={source}
-              busy={busy === source.key}
-              onToggle={() => void toggle(source)}
-              onRemove={() => void remove(source)}
-            />
-          ))}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(event) => void onDragEnd(event)}
+          >
+            <SortableContext
+              items={sources.map((s) => s.key)}
+              strategy={verticalListSortingStrategy}
+            >
+              {sources.map((source) => (
+                <SourceItem
+                  key={source.key}
+                  source={source}
+                  busy={busy === source.key}
+                  onToggle={() => void toggle(source)}
+                  onRemove={() => void remove(source)}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
         </SheetBody>
       </SheetContent>
     </Sheet>

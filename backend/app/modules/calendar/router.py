@@ -4,12 +4,13 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
-from ...core.exception import UpstreamError
+from ...core.exception import UpstreamError, ok
+from ..auth.dependencies import get_current_user
 from .service import calendar_cache
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.get("/api/calendar")
@@ -28,7 +29,7 @@ async def api_calendar(
             data = await calendar_cache.get(
                 request.app.state.manager.client, period, refresh=refresh
             )
-            return dict(data)
+            return ok(dict(data))
     except TimeoutError as exc:
         raise UpstreamError("财经日历源站响应超时，请稍后重试") from exc
     except Exception as exc:  # noqa: BLE001 - 源站故障要把原因原样带给前端

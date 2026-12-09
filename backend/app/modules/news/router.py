@@ -5,13 +5,16 @@ import asyncio
 import json
 from typing import Any, AsyncIterator
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
 from ...core.config import settings
-from .service import query_news
+from ...core.exception import ok
+from ..auth.dependencies import get_current_user
+from ..auth.models import User
+from .service import query_news, user_enabled_sources
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.get("/api/news")
@@ -21,26 +24,33 @@ async def api_news(
     important: bool = Query(default=False, description="只看重要条目"),
     q: str | None = Query(default=None, description="标题或正文关键词"),
     before: str | None = Query(default=None, description="上一页游标 ctime:id"),
+    current: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """分页查询快讯：滚到底时带上 before 取下一页。"""
     srcs = [s.strip() for s in (source or "").split(",") if s.strip()]
-    items, has_more, next_cursor = await query_news(limit, srcs or None, important, q, before)
-    return {
-        "items": items,
-        "count": len(items),
-        "has_more": has_more,
-        "next": next_cursor,
-    }
+    allowed = await user_enabled_sources(current.id)
+    items, has_more, next_cursor = await query_news(
+        limit, srcs or None, important, q, before, allowed_sources=allowed
+    )
+    return ok(
+        {
+            "items": items,
+            "count": len(items),
+            "has_more": has_more,
+            "next": next_cursor,
+        }
+    )
 
 
 @router.get("/events")
-async def events(request: Request) -> StreamingResponse:
-    """SSE 事件流：连接即推 snapshot，之后每条新快讯推一个 flash。"""
+async def events(request: Request, current: User = Depends(get_current_user)) -> StreamingResponse:
+    """SSE 事件流：连接即推 snapshot，之后按当前用户的源过滤 flash。"""
     hub = request.app.state.hub
-    snapshot, _, _ = await query_news(settings.page_size)
+    allowed = await user_enabled_sources(current.id)
+    snapshot, _, _ = await query_news(settings.page_size, allowed_sources=allowed)
 
     async def stream() -> AsyncIterator[str]:
-        queue = hub.subscribe()
+        queue = hub.subscribe(set(allowed))
         try:
             yield _sse("snapshot", {"items": snapshot})
             while True:

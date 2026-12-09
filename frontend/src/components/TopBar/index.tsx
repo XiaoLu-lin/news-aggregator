@@ -1,10 +1,13 @@
 import { NavLink, useLocation } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
 import {
   NavigationMenu,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
 } from '@/components/ui/navigation-menu'
+import { useAuth } from '@/hooks/useAuth'
+import { useTheme } from '@/hooks/useTheme'
 
 const TABS = [
   { to: '/', label: '聚合快讯', end: true },
@@ -24,6 +27,8 @@ const TABS = [
  */
 export function TopBar() {
   const { pathname } = useLocation()
+  const { user, signOut } = useAuth()
+  const { theme, toggle } = useTheme()
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b border-border bg-background/92 px-6 backdrop-blur-[10px] max-[640px]:px-3.5">
@@ -48,6 +53,44 @@ export function TopBar() {
           })}
         </NavigationMenuList>
       </NavigationMenu>
+
+      <div className="ml-auto flex items-center gap-2">
+        <span className="text-xs text-text-3">{user?.username}</span>
+
+        <Button variant="ghost" size="icon" onClick={toggle} aria-label="切换明暗主题">
+          {theme === 'dark' ? (
+            <svg
+              className="size-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+            </svg>
+          ) : (
+            <svg
+              className="size-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            </svg>
+          )}
+        </Button>
+
+        <Button variant="ghost" size="xs" onClick={() => void signOut()}>
+          退出
+        </Button>
+      </div>
     </header>
   )
 }

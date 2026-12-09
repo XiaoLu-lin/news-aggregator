@@ -11,18 +11,20 @@ import asyncio
 import json
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from ...core.exception import BadRequestError, ConflictError, NotFoundError
+from ...core.exception import BadRequestError, ConflictError, NotFoundError, ok
 from ...infra.database import SessionLocal
+from ..auth.dependencies import get_current_user
+from ..auth.models import User
 from ..news.service import sync_source_name
 from . import registry
 from .adapters.rss import RssSource
 from .models import Source
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 #: 健康判定至少要攒够这么多次采样，否则刚启动就凭一两次失败误判
 DEGRADE_MIN_SAMPLES = 5
@@ -50,6 +52,12 @@ class RssCreate(BaseModel):
     visible: bool = True
 
 
+class SourceOrder(BaseModel):
+    """拖拽排序后的完整键顺序。"""
+
+    keys: list[str]
+
+
 def _source_dict(row: Source, running: set[str]) -> dict[str, Any]:
     """把配置行转成前端需要的形状。"""
     try:
@@ -67,7 +75,9 @@ def _source_dict(row: Source, running: set[str]) -> dict[str, Any]:
         status = "idle"
 
     return {
-        "key": row.id,
+        # 对外一律用裸源键：news.source 存的是裸键，前端筛选/SSE 都靠它匹配。
+        # row.id 带用户前缀（{user_id}:jin10），直接暴露会让过滤全落空。
+        "key": registry.source_key(row),
         "type": row.type,
         "name": row.name,
         "enabled": row.enabled,
@@ -81,28 +91,41 @@ def _source_dict(row: Source, running: set[str]) -> dict[str, Any]:
         "last_error": row.last_error,
         "fail_count": row.fail_count,
         "fetched": row.fetched,
-        "running": row.id in running,
+        "running": registry.source_key(row) in running,
     }
 
 
 @router.get("/api/sources")
-async def api_sources(request: Request) -> dict[str, Any]:
-    """返回全部数据源的配置与运行状态。"""
+async def api_sources(request: Request, current: User = Depends(get_current_user)) -> dict[str, Any]:
+    """返回当前用户的数据源配置与运行状态。"""
     manager = request.app.state.manager
     running = set(manager.running)
     async with SessionLocal() as session:
         rows = list(
-            (await session.execute(select(Source).order_by(Source.sort, Source.id))).scalars()
+            (
+                await session.execute(
+                    select(Source)
+                    .where(Source.user_id == current.id)
+                    .order_by(Source.sort, Source.id)
+                )
+            ).scalars()
         )
-    return {
-        "items": [_source_dict(r, running) for r in rows],
-        "types": sorted(registry.ADAPTERS),
-        "subscribers": request.app.state.hub.subscriber_count,
-    }
+    return ok(
+        {
+            "items": [_source_dict(r, running) for r in rows],
+            "types": sorted(registry.ADAPTERS),
+            "subscribers": request.app.state.hub.subscriber_count,
+        }
+    )
 
 
 @router.patch("/api/sources/{key}")
-async def patch_source(key: str, body: SourcePatch, request: Request) -> dict[str, Any]:
+async def patch_source(
+    key: str,
+    body: SourcePatch,
+    request: Request,
+    current: User = Depends(get_current_user),
+) -> dict[str, Any]:
     """局部更新一个源的配置。
 
     只改 visible 时不重建采集协程，避免白抓一次；改 enabled / interval / name
@@ -112,7 +135,15 @@ async def patch_source(key: str, body: SourcePatch, request: Request) -> dict[st
     rebuild = False
 
     async with SessionLocal() as session:
-        row = await session.get(Source, key)
+        owned = list(
+            (
+                await session.execute(
+                    select(Source).where(Source.user_id == current.id)
+                )
+            ).scalars()
+        )
+        real_id = registry.resolve_source_id(current.id, key, owned)
+        row = await session.get(Source, real_id) if real_id else None
         if row is None:
             raise NotFoundError(f"源不存在：{key}")
 
@@ -121,7 +152,7 @@ async def patch_source(key: str, body: SourcePatch, request: Request) -> dict[st
             rebuild = True
             # 历史条目的源名跟着改，否则列表里新旧名字并存。
             # 走 news 域的 service，不在这里直接写 news 表。
-            await sync_source_name(session, key, body.name)
+            await sync_source_name(session, registry.source_key(row), body.name)
         if body.enabled is not None and body.enabled != row.enabled:
             row.enabled = body.enabled
             rebuild = True
@@ -142,26 +173,35 @@ async def patch_source(key: str, body: SourcePatch, request: Request) -> dict[st
     if rebuild:
         await manager.sync(key)
 
-    snapshot["running"] = key in set(manager.running)
-    return snapshot
+    snapshot["running"] = registry.source_key(row) in set(manager.running)
+    return ok(snapshot)
 
 
 @router.post("/api/sources")
-async def create_source(body: RssCreate, request: Request) -> dict[str, Any]:
+async def create_source(
+    body: RssCreate,
+    request: Request,
+    current: User = Depends(get_current_user),
+) -> dict[str, Any]:
     """新增一个 RSS / Atom 订阅源。"""
     url = body.url.strip()
     if not url.startswith(("http://", "https://")):
         raise BadRequestError("订阅地址必须以 http:// 或 https:// 开头")
 
-    key = registry.new_rss_id(url)
+    key = f"{current.id}:{registry.new_rss_id(url)}"
     manager = request.app.state.manager
 
     async with SessionLocal() as session:
         if await session.get(Source, key) is not None:
             raise ConflictError("这个订阅地址已经添加过了")
-        max_sort = (await session.execute(select(func.max(Source.sort)))).scalar() or 0
+        max_sort = (
+            await session.execute(
+                select(func.max(Source.sort)).where(Source.user_id == current.id)
+            )
+        ).scalar() or 0
         row = Source(
             id=key,
+            user_id=current.id,
             type="rss",
             name=body.name.strip(),
             interval=registry.clamp_interval("rss", body.interval),
@@ -178,16 +218,53 @@ async def create_source(body: RssCreate, request: Request) -> dict[str, Any]:
 
     if row.enabled:
         await manager.sync(key)
-        snapshot["running"] = key in set(manager.running)
-    return snapshot
+        snapshot["running"] = registry.source_key(row) in set(manager.running)
+    return ok(snapshot)
+
+
+@router.put("/api/sources/order")
+async def reorder_sources(
+    body: SourceOrder,
+    current: User = Depends(get_current_user),
+) -> dict[str, object]:
+    """按拖拽后的顺序批量写 sort。
+
+    只处理当前用户自己的源；传进来的陌生键直接忽略，不能越权改别人。
+    """
+    async with SessionLocal() as session:
+        rows = list(
+            (await session.execute(select(Source).where(Source.user_id == current.id))).scalars()
+        )
+        for index, key in enumerate(body.keys):
+            # 前端传裸键，主键带用户前缀；两种都认，且只在本用户的行里找
+            real_id = registry.resolve_source_id(current.id, key, rows)
+            if real_id is not None:
+                for row in rows:
+                    if row.id == real_id:
+                        row.sort = index
+                        break
+        await session.commit()
+    return ok(None)
 
 
 @router.delete("/api/sources/{key}")
-async def delete_source(key: str, request: Request) -> dict[str, Any]:
+async def delete_source(
+    key: str,
+    request: Request,
+    current: User = Depends(get_current_user),
+) -> dict[str, Any]:
     """删除一个自定义源。内置源不可删，历史快讯一律保留。"""
     manager = request.app.state.manager
     async with SessionLocal() as session:
-        row = await session.get(Source, key)
+        owned = list(
+            (
+                await session.execute(
+                    select(Source).where(Source.user_id == current.id)
+                )
+            ).scalars()
+        )
+        real_id = registry.resolve_source_id(current.id, key, owned)
+        row = await session.get(Source, real_id) if real_id else None
         if row is None:
             raise NotFoundError(f"源不存在：{key}")
         if row.builtin:
@@ -196,7 +273,7 @@ async def delete_source(key: str, request: Request) -> dict[str, Any]:
         await session.commit()
 
     await manager.sync(key)
-    return {"deleted": key, "notice": "历史快讯已保留，重新添加同一地址可继续看到"}
+    return ok({"deleted": key, "notice": "历史快讯已保留，重新添加同一地址可继续看到"})
 
 
 @router.get("/api/rss/preview")
@@ -214,15 +291,18 @@ async def rss_preview(request: Request, url: str = Query(min_length=8)) -> dict[
         async with asyncio.timeout(20):
             items = await probe.fetch(request.app.state.manager.client)
     except Exception as exc:  # noqa: BLE001 - 预览失败要把原因原样给用户看
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "items": []}
+        # 试抓失败是正常的探测结果，不是系统错误，包在 data 里由界面判断
+        return ok({"ok": False, "error": f"{type(exc).__name__}: {exc}", "items": []})
 
-    return {
-        "ok": True,
-        "count": len(items),
-        "items": [
-            {"title": it.title, "ctime": it.ctime, "url": it.url} for it in items[:3]
-        ],
-    }
+    return ok(
+        {
+            "ok": True,
+            "count": len(items),
+            "items": [
+                {"title": it.title, "ctime": it.ctime, "url": it.url} for it in items[:3]
+            ],
+        }
+    )
 
 
 def degraded_keys(sources: dict[str, Any]) -> list[str]:
@@ -245,24 +325,3 @@ def degraded_keys(sources: dict[str, Any]) -> list[str]:
         if recent.count(False) / len(recent) >= DEGRADE_FAIL_RATIO:
             degraded.append(key)
     return degraded
-
-
-@router.get("/healthz")
-async def healthz(request: Request) -> dict[str, Any]:
-    """健康检查，供容器探针与反代使用。"""
-    manager = request.app.state.manager
-    degraded = degraded_keys(manager.sources)
-
-    async with SessionLocal() as session:
-        rows = list((await session.execute(select(Source))).scalars())
-    # 只是「这次失败、还在重试」，不算故障，单独列出便于排查
-    failing = [r.id for r in rows if r.enabled and r.fail_count > 0]
-
-    return {
-        "ok": not degraded,
-        "sources": len(rows),
-        "running": manager.running,
-        "degraded": degraded,
-        "failing": failing,
-        "subscribers": request.app.state.hub.subscriber_count,
-    }

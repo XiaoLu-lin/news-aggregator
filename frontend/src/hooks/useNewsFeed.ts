@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchNewsPage } from '@/service'
+import { fetchNewsPage } from '@/api-services/modules/news'
 import type { NewsItem } from '@/types'
 
 interface Options {
@@ -15,7 +15,7 @@ interface Options {
 /**
  * 单个数据流在内存里保留的条目上限。
  *
- * 虚拟滚动只保证 DOM 不膨胀，数组本身照样会涨；页面挂一整天，
+ * 列表不再做虚拟滚动，数组长度直接决定 DOM 数量；页面挂一整天，
  * SSE 持续往顶部插，没有上限就是内存泄漏。截掉的是最旧的尾部，
  * 用户继续下滑时靠游标分页补齐。
  */
@@ -70,15 +70,17 @@ export function useNewsFeed({
       }
 
       try {
-        const page = await fetchNewsPage({
+        const res = await fetchNewsPage.fetch({
           limit: pageSize,
           before,
           q: keyword || undefined,
           important,
           source,
         })
+        const page = res.data.data
         // 期间又发起了新请求（改关键词等），这次结果直接丢弃
         if (rid !== reqIdRef.current) return
+        if (!page) throw new Error('快讯响应缺少 data')
 
         cursorRef.current = page.next
         setHasMore(page.has_more)
