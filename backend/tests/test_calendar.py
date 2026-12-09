@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 import httpx
 import pytest
 
-from app import calendar as cal
+from app.modules.calendar import service as cal
 
 
 def row(

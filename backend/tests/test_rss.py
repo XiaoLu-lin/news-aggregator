@@ -11,7 +11,7 @@ import time
 import httpx
 import pytest
 
-from app.sources.rss import RssSource, _decode
+from app.modules.ingestion.adapters.rss import RssSource, _decode
 
 RSS_20 = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>

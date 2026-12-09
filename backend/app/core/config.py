@@ -1,4 +1,4 @@
-"""配置：全部通过环境变量覆盖，前缀 NEWS_。"""
+"""应用配置：全部通过环境变量覆盖，前缀 NEWS_。"""
 from __future__ import annotations
 
 from pydantic_settings import BaseSettings, SettingsConfigDict

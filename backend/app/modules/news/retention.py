@@ -15,7 +15,7 @@ import time
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from .db import engine
+from ...infra.database import engine
 
 logger = logging.getLogger(__name__)
 
