@@ -26,6 +26,8 @@ from .modules.health.router import router as health_router
 from .modules.ingestion.manager import SourceManager
 from .modules.ingestion.router import router as ingestion_router
 from .modules.ingestion.scheduler import new_client
+from .modules.lianban.retention import retention_loop as lianban_retention_loop
+from .modules.lianban.router import router as lianban_router
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
 from .modules.security.service import cleanup_loop as security_cleanup_loop
@@ -60,13 +62,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     security_task = asyncio.create_task(
         security_cleanup_loop(SessionLocal), name="security-cleanup"
     )
+    # 连板快照保留 30 天：启动时先清一次，之后每 24 小时一次
+    lianban_task = asyncio.create_task(
+        lianban_retention_loop(SessionLocal), name="lianban-retention"
+    )
 
     try:
         yield
     finally:
         retention_task.cancel()
         security_task.cancel()
-        await asyncio.gather(retention_task, security_task, return_exceptions=True)
+        lianban_task.cancel()
+        await asyncio.gather(
+            retention_task, security_task, lianban_task, return_exceptions=True
+        )
         await manager.shutdown()
         await client.aclose()
         logger.info("采集已停止")
@@ -92,6 +101,7 @@ app.include_router(health_router)  # 公开探针，不要求登录
 app.include_router(news_router)
 app.include_router(ingestion_router)
 app.include_router(calendar_router)
+app.include_router(lianban_router)
 
 
 if __name__ == "__main__":

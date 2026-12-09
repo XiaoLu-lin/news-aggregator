@@ -6,5 +6,6 @@
 export * from './auth'
 export * from './calendar'
 export * from './common'
+export * from './lianban'
 export * from './news'
 export * from './source'

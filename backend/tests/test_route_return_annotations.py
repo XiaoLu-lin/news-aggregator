@@ -22,6 +22,7 @@ ROUTER_MODULES = [
     "app.modules.calendar.router",
     "app.modules.health.router",
     "app.modules.ingestion.router",
+    "app.modules.lianban.router",
     "app.modules.news.router",
 ]
 

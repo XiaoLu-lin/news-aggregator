@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { AppLayout } from '@/layouts/AppLayout'
 import { CalendarPage } from '@/pages/Calendar'
+import { LadderPage } from '@/pages/Ladder'
 import { LoginPage } from '@/pages/Login'
 import { NewsPage } from '@/pages/News'
 import { RegisterPage } from '@/pages/Register'
@@ -38,6 +39,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <NewsPage /> },
       { path: 'calendar', element: <CalendarPage /> },
+      { path: 'ladder', element: <LadderPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

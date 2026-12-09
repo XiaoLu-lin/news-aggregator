@@ -32,6 +32,9 @@ backend/app/
 ├── infra/         # engine/session/init_db/SSE Hub；不认识业务表
 └── modules/<域>/  # router + service + models(有表才建) + schema(补列) + ...
                    # ingestion/ 另有 adapters/ registry scheduler manager dedup
+                   # calendar/ 与 lianban/ 是按需拉取的单源快照，不进 ingestion 的 20 秒采集
+                   # lianban/ 另有 retention/（30 天清理），按源站返回的 date upsert 快照
+                   # lianban/service 的 range/kline 是同源只读接口，按 key 做 TTL 缓存，不落表
                    # security/ 无 router，纯 service，由 auth 路由调用
 
 frontend/src/
