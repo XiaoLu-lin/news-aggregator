@@ -9,6 +9,9 @@ services:
       NEWS_CORS_ORIGINS: ${NEWS_CORS_ORIGINS:-http://localhost:8080}
       NEWS_PAGE_SIZE: ${NEWS_PAGE_SIZE:-60}
       NEWS_KEEPALIVE: ${NEWS_KEEPALIVE:-20}
+      # 不设或留空直接启动失败，避免悄悄用代码里的开发默认密钥
+      NEWS_SECRET_KEY: ${NEWS_SECRET_KEY:?请先在 .env 设置 NEWS_SECRET_KEY（见 .env.example 生成命令）}
+      NEWS_COOKIE_SECURE: ${NEWS_COOKIE_SECURE:-false}
     volumes:
       - ./data:/app/data
     restart: unless-stopped

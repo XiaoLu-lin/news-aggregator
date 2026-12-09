@@ -1,3 +1,4 @@
+import { GripVertical } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Button } from '@/components/ui/button'
@@ -13,10 +14,18 @@ interface Props {
   onRemove: () => void
 }
 
-/** 抽屉里的一行源：开关 + 品牌色点 + 名称 + 状态 + 删除。 */
+/** 抽屉里的一行源：拖拽手柄 + 开关 + 品牌色点 + 名称 + 状态 + 删除。 */
 export function SourceItem({ source, busy, onToggle, onRemove }: Props) {
   const tone = sourceStatus(source)
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: source.key,
   })
 
@@ -25,12 +34,23 @@ export function SourceItem({ source, busy, onToggle, onRemove }: Props) {
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'flex cursor-grab touch-none items-center gap-2.5 border-b border-border py-3 active:cursor-grabbing',
+        'flex items-center gap-1.5 border-b border-border py-3',
         isDragging && 'z-10 bg-background opacity-70',
       )}
-      {...attributes}
-      {...listeners}
     >
+      {/* 拖拽只由手柄触发，点开关/删除不会误拖动 */}
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        {...attributes}
+        {...listeners}
+        className="shrink-0 cursor-grab touch-none rounded p-1 text-text-3 hover:text-foreground active:cursor-grabbing"
+        aria-label={`拖动 ${source.name} 调整顺序`}
+        title="拖动调整顺序"
+      >
+        <GripVertical className="size-4" aria-hidden="true" />
+      </button>
+
       <Switch
         checked={source.enabled}
         disabled={busy}

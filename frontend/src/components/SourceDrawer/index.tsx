@@ -100,7 +100,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
         <SheetHeader>
           <div>
             <SheetTitle>数据源</SheetTitle>
-            <SheetDescription>关掉的源不再抓取，也不出现在列表里</SheetDescription>
+            <SheetDescription>拖动左侧手柄可调整数据源顺序</SheetDescription>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭" className="text-sm">
             ✕
