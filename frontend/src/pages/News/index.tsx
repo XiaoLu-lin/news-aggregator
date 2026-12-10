@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button, EmptyState, Switch } from '@/components'
+import { Button, EmptyState, Skeleton, Switch } from '@/components'
+import { PAGE_WIDTH } from '@/lib/layout'
 import { cn } from '@/lib/utils'
 import { fetchSources } from '@/api-services/modules/news'
 import { useEventStream } from '@/hooks/useEventStream'
 import { useNewsFeed } from '@/hooks/useNewsFeed'
-import type { SourceInfo } from '@/types'
-import { ConnIndicator, NewsCard, SearchInput, SourceDrawer } from './components'
+import {
+  ConnIndicator,
+  NewsCard,
+  NewsSkeleton,
+  SearchInput,
+  SourceDrawer,
+} from './components'
 
 /** 每页条数。太大首屏慢，太小滚动时频繁请求。 */
 const PAGE_SIZE = 30
@@ -21,7 +27,8 @@ const PREFETCH_PX = 400
  * 连接状态与数据源入口属于本页（只描述快讯的 SSE 与采集源），不挂在顶栏。
  */
 export function NewsPage() {
-  const [sources, setSources] = useState<SourceInfo[]>([])
+  const [sources, setSources] = useState<News.SourceItem[]>([])
+  const [sourcesLoading, setSourcesLoading] = useState(true)
   // 两个独立维度：看哪个源（activeSource）+ 是否只看加红（onlyImportant）
   const [onlyImportant, setOnlyImportant] = useState(false)
   const [activeSource, setActiveSource] = useState<string | null>(null)
@@ -78,6 +85,8 @@ export function NewsPage() {
       setSources(res.data.data?.items ?? [])
     } catch {
       // 后端抖动时保留上一次的源列表，不要把界面清空
+    } finally {
+      setSourcesLoading(false)
     }
   }, [])
 
@@ -123,7 +132,7 @@ export function NewsPage() {
 
   return (
     <>
-      <main className="mx-auto flex min-h-0 w-full max-w-[1000px] flex-1 items-stretch px-6 max-[820px]:max-w-[720px] max-[820px]:flex-col max-[640px]:px-3.5">
+      <main className={cn('flex min-h-0 flex-1 items-stretch max-[820px]:flex-col', PAGE_WIDTH)}>
         <aside
           className={cn(
             'mr-6 flex w-[176px] shrink-0 flex-col gap-3 border-r border-border pt-[18px] pb-4',
@@ -155,18 +164,22 @@ export function NewsPage() {
             >
               全部
             </Button>
-            {enabledSources.map((source) => (
-              <Button
-                key={source.key}
-                variant="nav"
-                size="nav"
-                active={activeSource === source.key}
-                // 再点一次同一个源就取消，回到全部源
-                onClick={() => setActiveSource((prev) => (prev === source.key ? null : source.key))}
-              >
-                {source.name}
-              </Button>
-            ))}
+            {sourcesLoading
+              ? Array.from({ length: 8 }, (_, i) => (
+                  <Skeleton key={i} className="mx-2.5 h-6 w-[80%] max-[820px]:mx-0 max-[820px]:w-20" />
+                ))
+              : enabledSources.map((source) => (
+                  <Button
+                    key={source.key}
+                    variant="nav"
+                    size="nav"
+                    active={activeSource === source.key}
+                    // 再点一次同一个源就取消，回到全部源
+                    onClick={() => setActiveSource((prev) => (prev === source.key ? null : source.key))}
+                  >
+                    {source.name}
+                  </Button>
+                ))}
           </nav>
 
           {/* 与「看哪个源」相互独立的第二个维度 */}
@@ -204,8 +217,8 @@ export function NewsPage() {
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-[18px] pb-2 [scrollbar-width:thin]"
             ref={scrollRef}
           >
-            {main.loading ? (
-              <EmptyState text="加载中…" />
+            {main.loading && main.items.length === 0 ? (
+              <NewsSkeleton />
             ) : rows.length === 0 ? (
               <EmptyState
                 text={
@@ -230,7 +243,9 @@ export function NewsPage() {
                 {/* 触底哨兵：进入视口就预取下一页 */}
                 <div ref={sentinelRef} aria-hidden="true" />
                 {main.loadingMore && (
-                  <p className="py-4 text-center text-xs text-text-3">加载更多…</p>
+                  <div className="pt-2.5">
+                    <NewsSkeleton count={2} />
+                  </div>
                 )}
                 {!main.hasMore && (
                   <p className="pt-4 pb-7 text-center text-xs text-text-3">

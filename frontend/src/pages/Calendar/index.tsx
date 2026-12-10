@@ -6,10 +6,10 @@ import {
   AccordionTrigger,
 } from '@/components'
 import { Button, EmptyState } from '@/components'
-import { CalendarTimeline } from './components'
+import { CalendarSkeleton, CalendarTimeline } from './components'
+import { PAGE_WIDTH } from '@/lib/layout'
 import { cn } from '@/lib/utils'
 import { fetchCalendar } from '@/api-services/modules/calendar'
-import type { CalendarData, CalendarDay } from '@/types'
 import { fmtTime } from '@/utils/format'
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
@@ -29,7 +29,7 @@ function weekdayOf(iso: string): string {
 }
 
 /** 折叠状态下的一行摘要：前两条够用，再多就挤了。 */
-function briefOf(day: CalendarDay | null): string {
+function briefOf(day: Calendar.DayItem | null): string {
   if (!day || day.events.length === 0) return '暂无安排'
   return day.events
     .slice(0, 2)
@@ -48,7 +48,7 @@ function briefOf(day: CalendarDay | null): string {
  * 其余日期在前端推导——没有事件的日期也要列出来，否则分不清「真没有」还是「没加载」。
  */
 export function CalendarPage() {
-  const [data, setData] = useState<CalendarData | null>(null)
+  const [data, setData] = useState<Calendar.CalendarDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -57,7 +57,7 @@ export function CalendarPage() {
     setError(null)
     try {
       const res = await fetchCalendar.fetch({ range: 'week', refresh })
-      setData(res.data.data as CalendarData)
+      setData(res.data.data as Calendar.CalendarDetail)
     } catch (err) {
       setError(err instanceof Error ? err.message : '财经日历加载失败')
     } finally {
@@ -72,7 +72,7 @@ export function CalendarPage() {
   const today = data?.start ?? ''
 
   const byDate = useMemo(() => {
-    const map = new Map<string, CalendarDay>()
+    const map = new Map<string, Calendar.DayItem>()
     for (const day of data?.days ?? []) map.set(day.date, day)
     return map
   }, [data])
@@ -84,7 +84,7 @@ export function CalendarPage() {
   }, [today])
 
   return (
-    <section className="mx-auto flex min-h-0 w-full max-w-[1000px] flex-1 flex-col px-6 max-[820px]:max-w-[720px] max-[640px]:px-3.5">
+    <section className={cn('flex min-h-0 flex-1 flex-col', PAGE_WIDTH)}>
       <div
         className={cn(
           'flex shrink-0 items-end justify-between gap-4 border-b border-border pt-[22px] pb-3.5',
@@ -116,7 +116,7 @@ export function CalendarPage() {
             }
           />
         ) : !data ? (
-          <EmptyState text="加载中…" />
+          <CalendarSkeleton />
         ) : (
           <Accordion type="single" collapsible defaultValue={today}>
             {dates.map((date) => {
