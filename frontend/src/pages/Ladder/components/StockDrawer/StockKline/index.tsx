@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChartTooltip, type TooltipRow } from '@/components'
 import {
   CandlestickSeries,
   createChart,
@@ -56,7 +57,13 @@ export function StockKline({ bars, marks }: Props) {
         horzLines: { color: 'rgba(128,128,128,0.08)' },
       },
       rightPriceScale: { borderColor: 'rgba(128,128,128,0.15)' },
-      timeScale: { borderColor: 'rgba(128,128,128,0.15)', timeVisible: false },
+      timeScale: {
+        borderColor: 'rgba(128,128,128,0.15)',
+        timeVisible: false,
+        // 卡死两端：前后都滑不出数据范围（数据从哪天到哪天就看到哪天）
+        fixLeftEdge: true,
+        fixRightEdge: true,
+      },
       crosshair: { mode: 0 },
     })
 
@@ -145,12 +152,23 @@ export function StockKline({ bars, marks }: Props) {
     )
 
     // 默认可见最后约 60 个交易日（≈3 个月）；数据仍是全量，可向左滑看更早。
-    // rightOffset:0 保证右边缘就是今天，时间轴不能划到未来。
+    // fixLeftEdge/fixRightEdge 卡两端，rightOffset:0 让右边缘贴最后一根 K 线。
     const visibleBars = 60
     chart.timeScale().applyOptions({ rightOffset: 0, barSpacing: 6 })
     chart.timeScale().setVisibleLogicalRange({
       from: Math.max(0, shown.length - visibleBars),
       to: shown.length - 1,
+    })
+    // 双保险：拖拽/缩放后若越界（如数据量少于可视窗口），立即钳制回数据范围内
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (!range) return
+      const max = shown.length - 1
+      if (range.from < 0 || range.to > max) {
+        chart.timeScale().setVisibleLogicalRange({
+          from: Math.max(0, Math.min(range.from, max)),
+          to: Math.max(0, Math.min(range.to, max)),
+        })
+      }
     })
 
     // hover 浮层：用日期反查原始 bar，算涨跌幅
@@ -198,56 +216,29 @@ export function StockKline({ bars, marks }: Props) {
   return (
     <div ref={containerRef} className="relative w-full" aria-label="股票 K 线图">
       {hover && (
-        <div
-          className="pointer-events-none absolute z-10 w-[180px] rounded-[7px] border border-border bg-popover p-2.5 text-[11px] leading-5 text-popover-foreground shadow-lg"
-          style={{
-            left: Math.min(hover.x + 12, (containerRef.current?.clientWidth ?? 300) - 190),
-            top: Math.max(4, hover.y - 20),
-          }}
-        >
-          <div className="mb-1 flex items-center justify-between border-b border-border pb-1">
-            <span className="tabular-nums">{hover.date}</span>
-            <span className="rounded bg-muted px-1 text-[10px] text-text-3">常规K线</span>
-          </div>
-          <Row label="开盘价" value={hover.open.toFixed(2)} />
-          <Row label="最高价" value={hover.high.toFixed(2)} />
-          <Row label="最低价" value={hover.low.toFixed(2)} />
-          <Row label="收盘价" value={hover.close.toFixed(2)} />
-          <Row
-            label="涨跌幅"
-            value={(`${hover.change > 0 ? '+' : ''}${hover.change.toFixed(2)}%`)}
-            tone={hover.change >= 0 ? 'up' : 'down'}
-          />
-          <Row label="成交量" value={`${(hover.volume / 10000).toFixed(2)}万手`} />
-        </div>
+        <ChartTooltip
+          x={hover.x}
+          y={hover.y}
+          containerWidth={containerRef.current?.clientWidth ?? 300}
+          containerHeight={containerRef.current?.clientHeight ?? 240}
+          title={hover.date}
+          badge="常规K线"
+          rows={
+            [
+              { label: '开盘价', value: hover.open.toFixed(2) },
+              { label: '最高价', value: hover.high.toFixed(2) },
+              { label: '最低价', value: hover.low.toFixed(2) },
+              { label: '收盘价', value: hover.close.toFixed(2) },
+              {
+                label: '涨跌幅',
+                value: `${hover.change > 0 ? '+' : ''}${hover.change.toFixed(2)}%`,
+                tone: hover.change >= 0 ? 'up' : 'down',
+              },
+              { label: '成交量', value: `${(hover.volume / 10000).toFixed(2)}万手` },
+            ] satisfies TooltipRow[]
+          }
+        />
       )}
-    </div>
-  )
-}
-
-function Row({
-  label,
-  value,
-  tone,
-}: {
-  label: string
-  value: string
-  tone?: 'up' | 'down'
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="text-text-2">{label}</span>
-      <span
-        className={
-          tone === 'up'
-            ? 'font-medium text-destructive'
-            : tone === 'down'
-              ? 'font-medium text-[#1a9c6b]'
-              : 'tabular-nums'
-        }
-      >
-        {value}
-      </span>
     </div>
   )
 }
