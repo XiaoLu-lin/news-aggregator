@@ -12,6 +12,7 @@ import { fmtTime } from '@/utils/format'
 import {
   ListView,
   LadderRow,
+  MarketSentimentTable,
   MultiDayView,
   PlateChips,
   PlateView,
@@ -228,6 +229,8 @@ export function LadderPage() {
     <StockDrawerProvider>
       <StockHoverProvider>
         <section className={cn('flex min-h-0 flex-1 flex-col', PAGE_WIDTH)}>
+          <MarketSentimentTable activeDate={data?.date} />
+
           <div className="shrink-0 border-b border-border pt-[18px] pb-3">
             <div className="flex items-center justify-between gap-3 max-[640px]:flex-wrap">
               <div className="flex items-center gap-1">

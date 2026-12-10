@@ -23,6 +23,7 @@ ROUTER_MODULES = [
     "app.modules.health.router",
     "app.modules.ingestion.router",
     "app.modules.lianban.router",
+    "app.modules.market_sentiment.router",
     "app.modules.news.router",
     "app.modules.stock.router",
 ]

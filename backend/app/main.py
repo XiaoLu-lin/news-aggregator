@@ -28,6 +28,7 @@ from .modules.ingestion.router import router as ingestion_router
 from .modules.ingestion.scheduler import new_client
 from .modules.lianban.retention import retention_loop as lianban_retention_loop
 from .modules.lianban.router import router as lianban_router
+from .modules.market_sentiment.router import router as market_sentiment_router
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
 from .modules.security.service import cleanup_loop as security_cleanup_loop
@@ -104,6 +105,7 @@ app.include_router(ingestion_router)
 app.include_router(calendar_router)
 app.include_router(lianban_router)
 app.include_router(stock_router)
+app.include_router(market_sentiment_router)
 
 
 if __name__ == "__main__":

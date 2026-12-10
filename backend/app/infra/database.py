@@ -68,6 +68,7 @@ async def init_db() -> None:
     from ..modules.ingestion import models as _ingestion_models  # noqa: F401
     from ..modules.ingestion import schema as ingestion_schema
     from ..modules.lianban import models as _lianban_models  # noqa: F401
+    from ..modules.market_sentiment import models as _market_sentiment_models  # noqa: F401
     from ..modules.news import models as _news_models  # noqa: F401
     from ..modules.news import schema as news_schema
     from ..modules.security import models as _security_models  # noqa: F401
