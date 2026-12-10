@@ -150,7 +150,7 @@ export function NewsCard({ item }: Props) {
               </Button>
             )}
             {item.url && (
-              <Button variant="soft" size="xs" asChild onClick={(ev) => ev.stopPropagation()}>
+              <Button variant="link" size="xs" asChild onClick={(ev) => ev.stopPropagation()}>
                 <a href={item.url} target="_blank" rel="noreferrer">
                   查看原文
                   <svg className="size-[11px]" viewBox="0 0 11 11" aria-hidden="true">

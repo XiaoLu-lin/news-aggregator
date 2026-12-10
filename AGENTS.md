@@ -41,7 +41,8 @@ frontend/src/
 ├── components/              # 只放跨页复用：EmptyState + ui/(shadcn 封装)
 ├── layouts/components/      # 布局专属（TopBar）
 ├── pages/<Page>/components/ # 页面专属，一组件一文件夹
-├── hooks/  api-services/modules/<域>/  utils/(request/, format.ts)  router/  types/  lib/(cn, source.ts)
+├── hooks/  api-services/modules/<域>/  utils/(request/, format.ts)  router/  lib/(cn, source.ts)
+              api-services/types/  # 全部接口类型的唯一声明处（api.d.ts / global.d.ts）
 ```
 
 每层 `components/` 都有 `index.ts` 统一出口，使用方从目录导入、不深引到具体文件。
@@ -58,14 +59,15 @@ frontend/src/
 
 - 导航 `NavigationMenu`、抽屉 `Sheet`、开关 `Switch`、按钮 `Button`、手风琴 `Accordion`、提示 Sonner `toast.*` —— 不要手写，也不要从原始库直接 import（统一经 `components/ui/` 包一层）。
 - 图标用 `lucide-react`；颜色走主题 token，不硬编码。
-- API 一文件一 `fetch()` 放 `api-services/modules/<域>/`，类型放同目录 `api-*.d.ts`，请求走 `utils/request`。
+- API 一文件一 `fetch()` 放 `api-services/modules/<域>/`，请求走 `utils/request`。
+- **类型只在 `api-services/types/` 声明一次**：分域的 `api-<域>.d.ts` 各自 `declare namespace`（Auth / Calendar / News / Lianban），公共的 `common.d.ts` 放 `GlobalResponse` / `CursorPage` / `ConnStatus`；调用方直接写 `News.Item`、`Lianban.Stock`，**不 import、不再建第二份 export 式类型**。
 - 表单格式错误内联展示；接口错误由拦截器 toast；认证失效保留真实 HTTP 401（EventSource 依赖）。
 - 动态高度列表用普通 `<ul>` + `IntersectionObserver` 触底加载，**不要虚拟滚动**（固定 `estimateSize` 会导致重叠）。
 - hover 只改上/右/下边框，左边框留给「加红」红条。
 
 ## 响应契约
 
-`GlobalResponse<T> = { success, data, alertMsg, statusCode, errorMsg?, traceLogId? }`，类型见 `frontend/src/types/global.d.ts`。
+`GlobalResponse<T> = { success, data, alertMsg, statusCode, errorMsg?, traceLogId? }`，类型见 `frontend/src/api-services/types/common.d.ts`。
 
 - 业务失败：`HTTP 200` + `success:false` + 中文 `alertMsg`；**只有认证失效用 HTTP 401**。
 - `/events` 与 `/healthz` 刻意裸结构，不套包裹。
