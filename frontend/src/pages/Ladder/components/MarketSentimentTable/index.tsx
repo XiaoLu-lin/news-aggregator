@@ -99,7 +99,7 @@ export function MarketSentimentTable({ activeDate }: Props) {
               <div className="flex min-w-0 flex-1 items-center divide-x divide-border">
                 <Pair label="涨跌比" left={r.up_count} right={r.down_count} />
                 <Pair label="涨停 : 跌停" left={r.limit_up} right={r.limit_down} />
-                <Pair label="涨>5% : 跌<-5%" left={r.up_over_5} right={r.down_over_5} />
+                <Pair label="涨幅>5% : 跌幅>5%" left={r.up_over_5} right={r.down_over_5} />
                 <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
                   <span className="text-[10px] whitespace-nowrap text-text-3">连板股</span>
                   <span className="text-[15px] font-semibold tabular-nums text-foreground">
