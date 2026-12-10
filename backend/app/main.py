@@ -28,6 +28,8 @@ from .modules.ingestion.router import router as ingestion_router
 from .modules.ingestion.scheduler import new_client
 from .modules.lianban.retention import retention_loop as lianban_retention_loop
 from .modules.lianban.router import router as lianban_router
+from .modules.market_sentiment.router import router as market_sentiment_router
+from .modules.market_sentiment.scheduler import scheduled_loop as market_sentiment_loop
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
 from .modules.security.service import cleanup_loop as security_cleanup_loop
@@ -67,6 +69,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     lianban_task = asyncio.create_task(
         lianban_retention_loop(SessionLocal), name="lianban-retention"
     )
+    # 市场情绪：交易日 15:20 抓当日全市场涨跌家数
+    sentiment_task = asyncio.create_task(
+        market_sentiment_loop(client, SessionLocal), name="market-sentiment"
+    )
 
     try:
         yield
@@ -74,8 +80,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         retention_task.cancel()
         security_task.cancel()
         lianban_task.cancel()
+        sentiment_task.cancel()
         await asyncio.gather(
-            retention_task, security_task, lianban_task, return_exceptions=True
+            retention_task, security_task, lianban_task, sentiment_task,
+            return_exceptions=True,
         )
         await manager.shutdown()
         await client.aclose()
@@ -104,6 +112,7 @@ app.include_router(ingestion_router)
 app.include_router(calendar_router)
 app.include_router(lianban_router)
 app.include_router(stock_router)
+app.include_router(market_sentiment_router)
 
 
 if __name__ == "__main__":
