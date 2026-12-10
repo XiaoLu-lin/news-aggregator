@@ -13,6 +13,7 @@ const TABS = [
   { to: '/', label: '聚合快讯', end: true },
   { to: '/calendar', label: '财经日历', end: false },
   { to: '/ladder', label: '连板天梯', end: false },
+  { to: '/etf-breadth', label: 'ETF 资金', end: false },
 ]
 
 /**

@@ -65,6 +65,7 @@ async def init_db() -> None:
     """建表（幂等），交给各模块补自己的历史结构，并启用增量回收。"""
     # 延迟导入：让 SQLAlchemy 注册所有表，同时避免 infra 与 modules 循环引用
     from ..modules.auth import models as _auth_models  # noqa: F401
+    from ..modules.etf_breadth import models as _etf_breadth_models  # noqa: F401
     from ..modules.ingestion import models as _ingestion_models  # noqa: F401
     from ..modules.ingestion import schema as ingestion_schema
     from ..modules.lianban import models as _lianban_models  # noqa: F401
