@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChartTooltip, type TooltipRow } from '@/components'
 import {
   createChart,
   LineSeries,
@@ -22,6 +23,7 @@ interface Hover {
   time: string
   points: { name: string; value: number; color: string }[]
   x: number
+  y: number
 }
 
 /** ETF 分类累计成交额折线图。横轴用分钟索引，tooltip 映射回 HH:MM。 */
@@ -91,7 +93,7 @@ export function BreadthChart({ times, series }: Props) {
         .filter((n) => !hidden.has(n))
         .map((n) => ({ name: n, value: series[n]?.[idx] ?? 0, color: colorOf(n) }))
         .sort((a, b) => b.value - a.value)
-      setHover({ time: times[idx], points, x: param.point.x })
+      setHover({ time: times[idx], points, x: param.point.x, y: param.point.y })
     })
 
     const observer = new ResizeObserver(() => {
@@ -137,25 +139,24 @@ export function BreadthChart({ times, series }: Props) {
         ))}
       </div>
 
-      <div ref={containerRef} className="w-full" aria-label="ETF 分时累计成交额曲线" />
-
-      {hover && (
-        <div
-          className="pointer-events-none absolute top-2 z-10 w-[190px] rounded-[7px] border border-border bg-popover p-2.5 text-[11px] leading-5 text-popover-foreground shadow-lg"
-          style={{ left: Math.min(hover.x + 12, (containerRef.current?.clientWidth ?? 600) - 200) }}
-        >
-          <div className="mb-1 border-b border-border pb-1 tabular-nums">{hover.time}</div>
-          {hover.points.slice(0, 8).map((p) => (
-            <div key={p.name} className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 truncate">
-                <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
-                {p.name}
-              </span>
-              <span className="shrink-0 tabular-nums">{p.value.toFixed(2)}亿</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <div ref={containerRef} className="relative w-full" aria-label="ETF 分时累计成交额曲线">
+        {hover && (
+          <ChartTooltip
+            x={hover.x}
+            y={hover.y}
+            containerWidth={containerRef.current?.clientWidth ?? 600}
+            containerHeight={containerRef.current?.clientHeight ?? 460}
+            title={hover.time}
+            rows={
+              hover.points.slice(0, 8).map((p) => ({
+                label: p.name,
+                value: `${p.value.toFixed(2)}亿`,
+                dot: p.color,
+              })) satisfies TooltipRow[]
+            }
+          />
+        )}
+      </div>
     </div>
   )
 }
