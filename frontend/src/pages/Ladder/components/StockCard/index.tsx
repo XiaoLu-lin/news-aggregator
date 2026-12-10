@@ -1,13 +1,12 @@
 import { Badge } from '@/components'
 import { cn } from '@/lib/utils'
-import type { LadderSortKey, LianbanStock } from '@/types'
 import { formatMetric, plateChipClass, type PlateTone } from '../../lib/ladder'
-import { StockHoverDetail } from '../StockHoverDetail'
+import { useStockHover } from '../StockHoverDetail'
 
 interface Props {
-  stock: LianbanStock
+  stock: Lianban.Stock
   bannum: number
-  sortKey: LadderSortKey
+  sortKey: Lianban.SortKey
   tone: PlateTone
   /** 炸板 / 失败股：灰卡片，不打乱排序位置 */
   eliminated: boolean
@@ -21,12 +20,36 @@ export function StockCard({ stock, bannum, sortKey, tone, eliminated }: Props) {
       ? 'bg-[#fb934c]'
       : 'bg-[#4b90e0]'
   const isBoom = stock.status === '炸'
+  const { show, hide } = useStockHover()
 
   return (
     <div
+      onMouseEnter={(event) =>
+        show(
+          {
+            name: stock.name,
+            code: stock.code,
+            market: stock.market,
+            bannum,
+            tag: stock.tag,
+            plate: stock.plate,
+            zf: stock.zf,
+            ftime: stock.ftime,
+            etime: stock.etime,
+            fund: stock.fund,
+            amount: stock.amount,
+            realsz: stock.realsz,
+            realhs: stock.realhs,
+          },
+          event.currentTarget,
+        )
+      }
+      onMouseLeave={hide}
       className={cn(
-        'group relative flex h-[62px] flex-col justify-center rounded-[7px] border-y border-r border-border bg-card py-1.5 pr-2 pl-2.5 transition-colors',
-        'hover:border-y-input hover:border-r-input hover:z-10',
+        'group relative flex h-[62px] flex-col justify-center rounded-[7px] border-y border-r border-border bg-card py-1.5 pr-2 pl-2.5',
+        'transition-[transform,box-shadow,border-color] duration-300 ease-out',
+        'hover:-translate-y-1 hover:z-10 hover:border-y-input hover:border-r-input',
+        'hover:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.2),0_2px_6px_rgba(0,0,0,0.06)]',
         eliminated && 'opacity-60',
       )}
     >
@@ -71,22 +94,6 @@ export function StockCard({ stock, bannum, sortKey, tone, eliminated }: Props) {
           </Badge>
         )}
       </div>
-
-      <StockHoverDetail
-        name={stock.name}
-        code={stock.code}
-        market={stock.market}
-        bannum={bannum}
-        tag={stock.tag}
-        plate={stock.plate}
-        zf={stock.zf}
-        ftime={stock.ftime}
-        etime={stock.etime}
-        fund={stock.fund}
-        amount={stock.amount}
-        realsz={stock.realsz}
-        realhs={stock.realhs}
-      />
     </div>
   )
 }
