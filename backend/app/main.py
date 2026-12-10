@@ -22,6 +22,7 @@ from .infra.database import SessionLocal, init_db
 from .infra.hub import Hub
 from .modules.auth.router import router as auth_router
 from .modules.calendar.router import router as calendar_router
+from .modules.etf_breadth.router import router as etf_breadth_router
 from .modules.health.router import router as health_router
 from .modules.ingestion.manager import SourceManager
 from .modules.ingestion.router import router as ingestion_router
@@ -113,6 +114,7 @@ app.include_router(calendar_router)
 app.include_router(lianban_router)
 app.include_router(stock_router)
 app.include_router(market_sentiment_router)
+app.include_router(etf_breadth_router)
 
 
 if __name__ == "__main__":
