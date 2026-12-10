@@ -36,6 +36,7 @@ export default defineConfig({
             '@radix-ui/react-switch',
           ],
           'vendor-ui': ['sonner', 'class-variance-authority', 'clsx', 'tailwind-merge'],
+          'vendor-charts': ['lightweight-charts'],
         },
       },
     },

@@ -93,3 +93,11 @@ export const request = new Fetch({
     return Promise.reject(error)
   },
 })
+
+/**
+ * 判断错误是否因请求去重（cacheRequestFn:'cancel'）取消。
+ * 这类错误不是业务失败——同参的新请求正在跑，调用方应忽略、不要写空数据或清状态。
+ */
+export function isCancelled(err: unknown): boolean {
+  return axios.isCancel(err) || (err as { code?: string } | null)?.code === 'ERR_CANCELED'
+}

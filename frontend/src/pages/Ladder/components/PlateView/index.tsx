@@ -8,6 +8,7 @@ import {
   plateChipClass,
   plateCsv,
 } from '../../lib/ladder'
+import { useStockDrawer } from '../StockDrawerContext'
 import { useStockHover } from '../StockHoverDetail'
 
 interface Props {
@@ -21,6 +22,7 @@ type SortBy = 'count' | 'amount'
 export function PlateView({ data, selectedPlates }: Props) {
   const [sortBy, setSortBy] = useState<SortBy>('count')
   const { show, hide } = useStockHover()
+  const { open } = useStockDrawer()
   const columns = useMemo(() => buildPlateColumns(data.groups), [data])
 
   const visibleColumns = useMemo(() => {
@@ -155,6 +157,7 @@ export function PlateView({ data, selectedPlates }: Props) {
                         {stocks.map((stock) => (
                           <div
                             key={stock.code}
+                            onClick={() => open(stock.code, stock.name)}
                             onMouseEnter={(event) =>
                               show(
                                 {
@@ -177,7 +180,7 @@ export function PlateView({ data, selectedPlates }: Props) {
                             }
                             onMouseLeave={hide}
                             className={cn(
-                              'group relative flex w-full items-center rounded-[5px] border border-border bg-card px-1.5 py-0.5 text-[11px] leading-4',
+                              'group relative flex w-full cursor-pointer items-center rounded-[5px] border border-border bg-card px-1.5 py-0.5 text-[11px] leading-4',
                               'hover:border-[#2f7fd1] hover:bg-[#eef5ff] dark:hover:bg-[#1b2b3d]',
                             )}
                           >

@@ -1,6 +1,7 @@
 import { Badge } from '@/components'
 import { cn } from '@/lib/utils'
 import { formatMetric, plateChipClass, type PlateTone } from '../../lib/ladder'
+import { useStockDrawer } from '../StockDrawerContext'
 import { useStockHover } from '../StockHoverDetail'
 
 interface Props {
@@ -21,9 +22,11 @@ export function StockCard({ stock, bannum, sortKey, tone, eliminated }: Props) {
       : 'bg-[#4b90e0]'
   const isBoom = stock.status === '炸'
   const { show, hide } = useStockHover()
+  const { open } = useStockDrawer()
 
   return (
     <div
+      onClick={() => open(stock.code, stock.name)}
       onMouseEnter={(event) =>
         show(
           {
@@ -46,7 +49,7 @@ export function StockCard({ stock, bannum, sortKey, tone, eliminated }: Props) {
       }
       onMouseLeave={hide}
       className={cn(
-        'group relative flex h-[62px] flex-col justify-center rounded-[7px] border-y border-r border-border bg-card py-1.5 pr-2 pl-2.5',
+        'group relative flex cursor-pointer h-[62px] flex-col justify-center rounded-[7px] border-y border-r border-border bg-card py-1.5 pr-2 pl-2.5',
         'transition-[transform,box-shadow,border-color] duration-300 ease-out',
         'hover:-translate-y-1 hover:z-10 hover:border-y-input hover:border-r-input',
         'hover:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.2),0_2px_6px_rgba(0,0,0,0.06)]',

@@ -16,6 +16,7 @@ import {
   PlateChips,
   PlateView,
   SortTabs,
+  StockDrawerProvider,
   StockHoverProvider,
   LadderSkeleton,
   ListViewSkeleton,
@@ -224,174 +225,176 @@ export function LadderPage() {
   const busy = loading || (view === '多日' && rangeLoading)
 
   return (
-    <StockHoverProvider>
-      <section className={cn('flex min-h-0 flex-1 flex-col', PAGE_WIDTH)}>
-        <div className="shrink-0 border-b border-border pt-[18px] pb-3">
-          <div className="flex items-center justify-between gap-3 max-[640px]:flex-wrap">
-            <div className="flex items-center gap-1">
-              {VIEWS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  disabled={!ENABLED[item]}
-                  title={ENABLED[item] ? undefined : '后续版本开放'}
-                  onClick={() => setView(item)}
-                  className={cn(
-                    'rounded-full px-2.5 py-1 text-[12px]',
-                    view === item
-                      ? 'bg-muted font-medium text-foreground'
-                      : ENABLED[item]
-                        ? 'text-text-2 hover:bg-hover hover:text-foreground'
-                        : 'cursor-not-allowed text-text-3 opacity-60',
-                  )}
+    <StockDrawerProvider>
+      <StockHoverProvider>
+        <section className={cn('flex min-h-0 flex-1 flex-col', PAGE_WIDTH)}>
+          <div className="shrink-0 border-b border-border pt-[18px] pb-3">
+            <div className="flex items-center justify-between gap-3 max-[640px]:flex-wrap">
+              <div className="flex items-center gap-1">
+                {VIEWS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    disabled={!ENABLED[item]}
+                    title={ENABLED[item] ? undefined : '后续版本开放'}
+                    onClick={() => setView(item)}
+                    className={cn(
+                      'rounded-full px-2.5 py-1 text-[12px]',
+                      view === item
+                        ? 'bg-muted font-medium text-foreground'
+                        : ENABLED[item]
+                          ? 'text-text-2 hover:bg-hover hover:text-foreground'
+                          : 'cursor-not-allowed text-text-3 opacity-60',
+                    )}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={view === '多日' ? !dateWindow || busy : !data?.prev_date || busy}
+                  onClick={() =>
+                    view === '多日' ? shiftWindow(-7) : changeDate(data?.prev_date)
+                  }
+                  aria-label="向前"
                 >
-                  {item}
-                </button>
-              ))}
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <span className="flex items-center gap-1.5 text-[13px] font-medium tabular-nums">
+                  <CalendarDays className="size-3.5 text-text-3" aria-hidden="true" />
+                  {view === '多日'
+                    ? dateWindow
+                      ? `${dateWindow.start} ~ ${dateWindow.end}`
+                      : '----'
+                    : (data?.date ?? '----')}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={view === '多日' ? !dateWindow || busy : !data?.next_date || busy}
+                  onClick={() =>
+                    view === '多日' ? shiftWindow(7) : changeDate(data?.next_date)
+                  }
+                  aria-label="向后"
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={view === '多日' ? !dateWindow || busy : !data?.prev_date || busy}
-                onClick={() =>
-                  view === '多日' ? shiftWindow(-7) : changeDate(data?.prev_date)
-                }
-                aria-label="向前"
-              >
-                <ChevronLeft className="size-4" />
+            <div className="mt-2 flex items-end justify-between gap-3 max-[820px]:flex-col max-[820px]:items-start">
+              <div>
+                <h2 className="text-[17px] font-semibold">连板天梯</h2>
+                <p className="mt-0.5 text-xs text-text-3">
+                  数据来源 {data?.source ?? '断线侠'}
+                  {stats && view !== '多日'
+                    ? ` · 封板 ${stats.sealed} · 炸板 ${stats.broken} · 最高 ${stats.board_max} 板`
+                    : ''}
+                  {data && view !== '多日' ? ` · 更新于 ${fmtTime(data.updated_at)}` : ''}
+                  {view === '多日' && rangeData
+                    ? ` · ${rangeData.dates.length} 个交易日 · 最高 ${rangeData.max_height} 板`
+                    : ''}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={refresh} disabled={busy}>
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                刷新
               </Button>
-              <span className="flex items-center gap-1.5 text-[13px] font-medium tabular-nums">
-                <CalendarDays className="size-3.5 text-text-3" aria-hidden="true" />
-                {view === '多日'
-                  ? dateWindow
-                    ? `${dateWindow.start} ~ ${dateWindow.end}`
-                    : '----'
-                  : (data?.date ?? '----')}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={view === '多日' ? !dateWindow || busy : !data?.next_date || busy}
-                onClick={() =>
-                  view === '多日' ? shiftWindow(7) : changeDate(data?.next_date)
-                }
-                aria-label="向后"
-              >
-                <ChevronRight className="size-4" />
-              </Button>
             </div>
           </div>
 
-          <div className="mt-2 flex items-end justify-between gap-3 max-[820px]:flex-col max-[820px]:items-start">
-            <div>
-              <h2 className="text-[17px] font-semibold">连板天梯</h2>
-              <p className="mt-0.5 text-xs text-text-3">
-                数据来源 {data?.source ?? '断线侠'}
-                {stats && view !== '多日'
-                  ? ` · 封板 ${stats.sealed} · 炸板 ${stats.broken} · 最高 ${stats.board_max} 板`
-                  : ''}
-                {data && view !== '多日' ? ` · 更新于 ${fmtTime(data.updated_at)}` : ''}
-                {view === '多日' && rangeData
-                  ? ` · ${rangeData.dates.length} 个交易日 · 最高 ${rangeData.max_height} 板`
-                  : ''}
-              </p>
+          {view !== '多日' && view !== '板块' && (
+            <div className="shrink-0 border-b border-border py-2.5">
+              <SortTabs
+                sortKey={sortKey}
+                onSortChange={setSortKey}
+                showEliminated={showEliminated}
+                onShowEliminatedChange={setShowEliminated}
+              />
             </div>
-            <Button variant="outline" size="sm" onClick={refresh} disabled={busy}>
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-              刷新
-            </Button>
-          </div>
-        </div>
-
-        {view !== '多日' && view !== '板块' && (
-          <div className="shrink-0 border-b border-border py-2.5">
-            <SortTabs
-              sortKey={sortKey}
-              onSortChange={setSortKey}
-              showEliminated={showEliminated}
-              onShowEliminatedChange={setShowEliminated}
-            />
-          </div>
-        )}
-
-        <div className="shrink-0 py-2">
-          {plateRows.length === 0 && (loading || !data) ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Skeleton className="size-3.5 shrink-0 rounded-[3px]" />
-              {[64, 56, 48, 48, 40, 40, 40, 36, 36, 36, 32, 32, 28].map((w, i) => (
-                <Skeleton key={i} className="h-5 rounded-sm" style={{ width: w }} />
-              ))}
-            </div>
-          ) : (
-            <PlateChips
-              rows={plateRows}
-              selected={selectedPlates}
-              onToggle={togglePlate}
-              onReset={() => setSelectedPlates(new Set())}
-            />
           )}
-        </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-7 [scrollbar-width:thin]">
-          {view === '多日' ? (
-            rangeError ? (
+          <div className="shrink-0 py-2">
+            {plateRows.length === 0 && (loading || !data) ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Skeleton className="size-3.5 shrink-0 rounded-[3px]" />
+                {[64, 56, 48, 48, 40, 40, 40, 36, 36, 36, 32, 32, 28].map((w, i) => (
+                  <Skeleton key={i} className="h-5 rounded-sm" style={{ width: w }} />
+                ))}
+              </div>
+            ) : (
+              <PlateChips
+                rows={plateRows}
+                selected={selectedPlates}
+                onToggle={togglePlate}
+                onReset={() => setSelectedPlates(new Set())}
+              />
+            )}
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-7 [scrollbar-width:thin]">
+            {view === '多日' ? (
+              rangeError ? (
+                <EmptyState
+                  tone="danger"
+                  text={rangeError}
+                  className="py-14"
+                  action={
+                    <Button variant="outline" size="sm" onClick={() => void loadRange(true)}>
+                      重试
+                    </Button>
+                  }
+                />
+              ) : !rangeData ? (
+                <LadderSkeleton />
+              ) : (
+                <MultiDayView data={rangeData} selectedPlates={selectedPlates} />
+              )
+            ) : error ? (
               <EmptyState
                 tone="danger"
-                text={rangeError}
+                text={error}
                 className="py-14"
                 action={
-                  <Button variant="outline" size="sm" onClick={() => void loadRange(true)}>
+                  <Button variant="outline" size="sm" onClick={() => void load({ refresh: true })}>
                     重试
                   </Button>
                 }
               />
-            ) : !rangeData ? (
-              <LadderSkeleton />
-            ) : (
-              <MultiDayView data={rangeData} selectedPlates={selectedPlates} />
-            )
-          ) : error ? (
-            <EmptyState
-              tone="danger"
-              text={error}
-              className="py-14"
-              action={
-                <Button variant="outline" size="sm" onClick={() => void load({ refresh: true })}>
-                  重试
-                </Button>
-              }
-            />
-          ) : !data ? (
-            view === '列表' ? <ListViewSkeleton /> : <LadderSkeleton />
-          ) : visibleCount === 0 ? (
-            <EmptyState text="当前筛选下没有股票" className="py-12" />
-          ) : view === '板块' ? (
-            <PlateView data={data} selectedPlates={selectedPlates} />
-          ) : view === '列表' ? (
-            <ListView
-              data={data}
-              sortKey={sortKey}
-              showEliminated={showEliminated}
-              selectedPlates={selectedPlates}
-              klineMap={klineMap}
-              klineLoading={klineLoading}
-              tones={tones}
-            />
-          ) : (
-            groups.map((group) => (
-              <LadderRow
-                key={group.bannum}
-                group={group}
+            ) : !data ? (
+              view === '列表' ? <ListViewSkeleton /> : <LadderSkeleton />
+            ) : visibleCount === 0 ? (
+              <EmptyState text="当前筛选下没有股票" className="py-12" />
+            ) : view === '板块' ? (
+              <PlateView data={data} selectedPlates={selectedPlates} />
+            ) : view === '列表' ? (
+              <ListView
+                data={data}
                 sortKey={sortKey}
                 showEliminated={showEliminated}
+                selectedPlates={selectedPlates}
+                klineMap={klineMap}
+                klineLoading={klineLoading}
                 tones={tones}
               />
-            ))
-          )}
-        </div>
-      </section>
-    </StockHoverProvider>
+            ) : (
+              groups.map((group) => (
+                <LadderRow
+                  key={group.bannum}
+                  group={group}
+                  sortKey={sortKey}
+                  showEliminated={showEliminated}
+                  tones={tones}
+                />
+              ))
+            )}
+          </div>
+        </section>
+      </StockHoverProvider>
+    </StockDrawerProvider>
   )
 }

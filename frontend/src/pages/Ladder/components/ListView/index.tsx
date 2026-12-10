@@ -8,6 +8,7 @@ import {
   type PlateTone,
 } from '../../lib/ladder'
 import { MiniKline } from '../MiniKline'
+import { useStockDrawer } from '../StockDrawerContext'
 
 interface Props {
   data: Lianban.LadderDetail
@@ -56,6 +57,7 @@ export function ListView({
   klineLoading,
   tones,
 }: Props) {
+  const { open } = useStockDrawer()
   const groups = useMemo(
     () =>
       data.groups
@@ -111,8 +113,9 @@ export function ListView({
               {group.stocks.map((stock) => (
                 <tr
                   key={stock.code}
+                  onClick={() => open(stock.code, stock.name)}
                   className={cn(
-                    'hover:bg-[#eef5ff] dark:hover:bg-[#1b2b3d]',
+                    'cursor-pointer hover:bg-[#eef5ff] dark:hover:bg-[#1b2b3d]',
                     stock.status !== '成' && 'opacity-60',
                   )}
                 >

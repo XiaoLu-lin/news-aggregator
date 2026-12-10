@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { BoardBadge } from '../BoardBadge'
+import { useStockDrawer } from '../StockDrawerContext'
 import { useStockHover } from '../StockHoverDetail'
 
 interface Props {
@@ -9,8 +10,10 @@ interface Props {
 
 function StockChip({ stock, bannum }: { stock: Lianban.RangeStock; bannum: number }) {
   const { show, hide } = useStockHover()
+  const { open } = useStockDrawer()
   return (
     <div
+      onClick={() => open(stock.code, stock.name)}
       onMouseEnter={(event) =>
         show(
           {
@@ -31,7 +34,7 @@ function StockChip({ stock, bannum }: { stock: Lianban.RangeStock; bannum: numbe
         )
       }
       onMouseLeave={hide}
-      className="group relative min-w-0 rounded-[4px] bg-muted/50 px-1 py-0.5 leading-4"
+      className="group relative min-w-0 cursor-pointer rounded-[4px] bg-muted/50 px-1 py-0.5 leading-4"
       title={`${stock.name} ${stock.code} · ${stock.bantype} · 封单 ${stock.fund ?? '--'} · 成交额 ${stock.amount ?? '--'}`}
     >
       <div className="flex min-w-0 items-center gap-0.5">

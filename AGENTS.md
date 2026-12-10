@@ -57,8 +57,9 @@ frontend/src/
 
 ## 前端约定
 
+- **有组件优先用组件，不要自己写**：能装现成库/用已有封装就用，不要为了「少一个依赖」手写同类实现——自己写的未必有成熟组件好用、可维护。典型：图表用 `lightweight-charts`、下拉/日期/Toast 用 Radix 或现成库，不手写模拟。
 - 导航 `NavigationMenu`、抽屉 `Sheet`、开关 `Switch`、按钮 `Button`、手风琴 `Accordion`、提示 Sonner `toast.*` —— 不要手写，也不要从原始库直接 import（统一经 `components/ui/` 包一层）。
-- 图标用 `lucide-react`；颜色走主题 token，不硬编码。
+- 图标用 `lucide-react`；颜色走主题 token，不硬编码；文字别用三级灰（`text-text-3`）承载正文，看不清就用 `text-foreground`。
 - API 一文件一 `fetch()` 放 `api-services/modules/<域>/`，请求走 `utils/request`。
 - **类型只在 `api-services/types/` 声明一次**：分域的 `api-<域>.d.ts` 各自 `declare namespace`（Auth / Calendar / News / Lianban），公共的 `common.d.ts` 放 `GlobalResponse` / `CursorPage` / `ConnStatus`；调用方直接写 `News.Item`、`Lianban.Stock`，**不 import、不再建第二份 export 式类型**。
 - 表单格式错误内联展示；接口错误由拦截器 toast；认证失效保留真实 HTTP 401（EventSource 依赖）。

@@ -24,6 +24,7 @@ ROUTER_MODULES = [
     "app.modules.ingestion.router",
     "app.modules.lianban.router",
     "app.modules.news.router",
+    "app.modules.stock.router",
 ]
 
 # 覆盖 ok() 最常见的两种形态：data=None 与 data 为对象

@@ -31,6 +31,7 @@ from .modules.lianban.router import router as lianban_router
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
 from .modules.security.service import cleanup_loop as security_cleanup_loop
+from .modules.stock.router import router as stock_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -102,6 +103,7 @@ app.include_router(news_router)
 app.include_router(ingestion_router)
 app.include_router(calendar_router)
 app.include_router(lianban_router)
+app.include_router(stock_router)
 
 
 if __name__ == "__main__":

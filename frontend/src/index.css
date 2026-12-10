@@ -36,6 +36,9 @@
   --danger: #d13b3b;
   --danger-soft: #fdeceb;
   --hover: #fafbfc;
+  /* 骨架屏专用：比 muted 深一档，扫光高光更亮一档 */
+  --skeleton: #e3e8f0;
+  --skeleton-shine: #f2f5f9;
 }
 
 /* 暗色主题：只覆盖颜色 token，布局与组件结构一个字不改 */
@@ -65,6 +68,8 @@
   --danger: #e05555;
   --danger-soft: #3a2020;
   --hover: #1c2027;
+  --skeleton: #2b303a;
+  --skeleton-shine: #383f4b;
 }
 
 @theme inline {
@@ -93,6 +98,7 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-hover: var(--hover);
+  --color-skeleton: var(--skeleton);
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
@@ -100,6 +106,17 @@
   /* 手风琴展开/收起：高度由 Radix 写在 --radix-accordion-content-height 上 */
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
+  --animate-skeleton: skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+/* 骨架扫光：背景渐变平移，比单纯呼吸更容易一眼认出是加载态 */
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
 }
 
 @keyframes accordion-down {
