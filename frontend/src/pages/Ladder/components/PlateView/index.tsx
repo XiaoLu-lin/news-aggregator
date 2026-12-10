@@ -2,17 +2,16 @@ import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Badge, Button } from '@/components'
 import { cn } from '@/lib/utils'
-import type { LianbanData } from '@/types'
 import {
   buildPlateColumns,
   formatAmount,
   plateChipClass,
   plateCsv,
 } from '../../lib/ladder'
-import { StockHoverDetail } from '../StockHoverDetail'
+import { useStockHover } from '../StockHoverDetail'
 
 interface Props {
-  data: LianbanData
+  data: Lianban.LadderDetail
   selectedPlates: Set<string>
 }
 
@@ -21,6 +20,7 @@ type SortBy = 'count' | 'amount'
 /** 板块视图：列是题材，行是连板高度，顶部两行是涨停数与成交额汇总。 */
 export function PlateView({ data, selectedPlates }: Props) {
   const [sortBy, setSortBy] = useState<SortBy>('count')
+  const { show, hide } = useStockHover()
   const columns = useMemo(() => buildPlateColumns(data.groups), [data])
 
   const visibleColumns = useMemo(() => {
@@ -155,6 +155,27 @@ export function PlateView({ data, selectedPlates }: Props) {
                         {stocks.map((stock) => (
                           <div
                             key={stock.code}
+                            onMouseEnter={(event) =>
+                              show(
+                                {
+                                  name: stock.name,
+                                  code: stock.code,
+                                  market: stock.market,
+                                  bannum: height,
+                                  tag: stock.tag,
+                                  plate: stock.plate,
+                                  zf: stock.zf,
+                                  ftime: stock.ftime,
+                                  etime: stock.etime,
+                                  fund: stock.fund,
+                                  amount: stock.amount,
+                                  realsz: stock.realsz,
+                                  realhs: stock.realhs,
+                                },
+                                event.currentTarget,
+                              )
+                            }
+                            onMouseLeave={hide}
                             className={cn(
                               'group relative flex w-full items-center rounded-[5px] border border-border bg-card px-1.5 py-0.5 text-[11px] leading-4',
                               'hover:border-[#2f7fd1] hover:bg-[#eef5ff] dark:hover:bg-[#1b2b3d]',
@@ -182,21 +203,6 @@ export function PlateView({ data, selectedPlates }: Props) {
                                 {stock.tag}
                               </span>
                             )}
-                            <StockHoverDetail
-                              name={stock.name}
-                              code={stock.code}
-                              market={stock.market}
-                              bannum={height}
-                              tag={stock.tag}
-                              plate={stock.plate}
-                              zf={stock.zf}
-                              ftime={stock.ftime}
-                              etime={stock.etime}
-                              fund={stock.fund}
-                              amount={stock.amount}
-                              realsz={stock.realsz}
-                              realhs={stock.realhs}
-                            />
                           </div>
                         ))}
                       </div>

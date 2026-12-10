@@ -12,10 +12,9 @@ import {
   logout as logoutApi,
   register as registerApi,
 } from '@/api-services/modules/auth'
-import type { UserResponse } from '@/types'
 
 interface AuthValue {
-  user: UserResponse | null
+  user: Auth.UserDetail | null
   /** 首次用 cookie 恢复登录态的过程未完成时为 true，路由守卫需等待它 */
   loading: boolean
   signIn: (username: string, password: string) => Promise<void>
@@ -27,14 +26,14 @@ const AuthContext = createContext<AuthValue | null>(null)
 
 /** 全局登录态。挂载在 RouterProvider 外层，路由守卫才能读到。 */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserResponse | null>(null)
+  const [user, setUser] = useState<Auth.UserDetail | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let alive = true
     fetchMeApi
       .fetch()
-      .then((res) => alive && setUser(res.data.data as UserResponse))
+      .then((res) => alive && setUser(res.data.data as Auth.UserDetail))
       .catch(() => alive && setUser(null))
       .finally(() => alive && setLoading(false))
     return () => {
@@ -46,13 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await loginApi.fetch({ username, password })
     // 接口只回 username，再拉一次 me 拿完整用户信息
     const res = await fetchMeApi.fetch()
-    setUser(res.data.data as UserResponse)
+    setUser(res.data.data as Auth.UserDetail)
   }, [])
 
   const signUp = useCallback(async (username: string, password: string): Promise<void> => {
     await registerApi.fetch({ username, password })
     const res = await fetchMeApi.fetch()
-    setUser(res.data.data as UserResponse)
+    setUser(res.data.data as Auth.UserDetail)
   }, [])
 
   const signOut = useCallback(async (): Promise<void> => {

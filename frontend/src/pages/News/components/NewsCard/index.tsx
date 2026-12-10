@@ -9,11 +9,10 @@ import {
   CardTitle,
 } from '@/components'
 import { cn } from '@/lib/utils'
-import type { NewsItem } from '@/types'
 import { fmtNum, fmtTime } from '@/utils/format'
 
 interface Props {
-  item: NewsItem
+  item: News.Item
 }
 
 /**

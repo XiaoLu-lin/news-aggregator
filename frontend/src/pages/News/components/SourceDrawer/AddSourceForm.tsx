@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Button, Input } from '@/components'
 import { cn } from '@/lib/utils'
 import { createRssSource, previewRss } from '@/api-services/modules/news'
-import type { RssPreview } from '@/types'
 
 interface Props {
   onAdded: () => void | Promise<void>
@@ -20,7 +19,7 @@ export function AddSourceForm({ onAdded, notify }: Props) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
-  const [preview, setPreview] = useState<RssPreview | null>(null)
+  const [preview, setPreview] = useState<News.RssPreviewDetail | null>(null)
   const [pending, setPending] = useState(false)
 
   const reset = (): void => {

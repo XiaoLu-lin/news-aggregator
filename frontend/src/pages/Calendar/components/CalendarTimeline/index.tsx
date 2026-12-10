@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Badge } from '@/components'
 import { cn } from '@/lib/utils'
-import type { CalendarEvent } from '@/types'
 
 interface Props {
-  events: CalendarEvent[]
+  events: Calendar.EventItem[]
 }
 
 /**

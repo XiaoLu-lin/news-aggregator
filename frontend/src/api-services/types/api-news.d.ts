@@ -1,5 +1,12 @@
 /** 聚合快讯与数据源接口的响应类型（全局 namespace，无需 import）。 */
 declare namespace News {
+  /** 快讯关联的个股及其当日涨跌幅 */
+  interface Stock {
+    name: string
+    code: string
+    change: number
+  }
+
   /** 一条快讯 */
   interface Item {
     id: string
@@ -12,7 +19,7 @@ declare namespace News {
     tags: string[]
     reading: number
     url: string | null
-    stocks: { name: string; code: string; change: number }[]
+    stocks: Stock[]
     verified: number
   }
 
@@ -21,10 +28,11 @@ declare namespace News {
     items: Item[]
     count: number
     has_more: boolean
+    /** 下一页游标；没有下一页时为 null */
     next: string | null
   }
 
-  /** 数据源配置 */
+  /** 后端 sources 表公开出来的形状 */
   interface SourceItem {
     key: string
     type: string
@@ -57,4 +65,7 @@ declare namespace News {
     error?: string
     items: { title: string; ctime: number; url: string | null }[]
   }
+
+  /** 源状态的展示色 */
+  type SourceTone = 'ok' | 'warn' | 'off'
 }

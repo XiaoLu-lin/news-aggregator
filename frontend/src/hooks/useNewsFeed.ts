@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchNewsPage } from '@/api-services/modules/news'
-import type { NewsItem } from '@/types'
 
 interface Options {
   /** 关键词，空串表示不搜 */
@@ -21,11 +20,11 @@ interface Options {
  */
 const MAX_ITEMS = 800
 
-const cap = (list: NewsItem[]): NewsItem[] =>
+const cap = (list: News.Item[]): News.Item[] =>
   list.length > MAX_ITEMS ? list.slice(0, MAX_ITEMS) : list
 
 interface Feed {
-  items: NewsItem[]
+  items: News.Item[]
   hasMore: boolean
   loading: boolean
   loadingMore: boolean
@@ -36,9 +35,9 @@ interface Feed {
   /** 后台静默重拉：不闪 loading、不清空列表，用于定时刷新 */
   refresh: () => Promise<void>
   /** 把一批新条目并进来并去重排序，给 SSE snapshot 用 */
-  mergeTop: (list: NewsItem[]) => void
+  mergeTop: (list: News.Item[]) => void
   /** 单条插入顶部，给 SSE flash 用 */
-  pushTop: (item: NewsItem) => void
+  pushTop: (item: News.Item) => void
 }
 
 /**
@@ -53,7 +52,7 @@ export function useNewsFeed({
   source,
   pageSize = 30,
 }: Options): Feed {
-  const [items, setItems] = useState<NewsItem[]>([])
+  const [items, setItems] = useState<News.Item[]>([])
   const [hasMore, setHasMore] = useState(true)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -126,7 +125,7 @@ export function useNewsFeed({
     await fetchPage(null, true, true)
   }, [fetchPage])
 
-  const mergeTop = useCallback((list: NewsItem[]): void => {
+  const mergeTop = useCallback((list: News.Item[]): void => {
     setItems((prev) => {
       if (prev.length === 0) return list
       const map = new Map(prev.map((x) => [x.id, x]))
@@ -142,7 +141,7 @@ export function useNewsFeed({
     })
   }, [])
 
-  const pushTop = useCallback((item: NewsItem): void => {
+  const pushTop = useCallback((item: News.Item): void => {
     setItems((prev) =>
       prev.some((x) => x.id === item.id) ? prev : cap([item, ...prev]),
     )

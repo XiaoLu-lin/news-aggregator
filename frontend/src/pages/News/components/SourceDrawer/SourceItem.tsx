@@ -4,10 +4,9 @@ import { CSS } from '@dnd-kit/utilities'
 import { Button, Switch } from '@/components'
 import { SOURCE_COLORS, sourceStatus } from '@/lib/source'
 import { cn } from '@/lib/utils'
-import type { SourceInfo } from '@/types'
 
 interface Props {
-  source: SourceInfo
+  source: News.SourceItem
   busy: boolean
   onToggle: () => void
   onRemove: () => void

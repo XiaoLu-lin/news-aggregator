@@ -1,16 +1,36 @@
 import { Fragment } from 'react'
-import type { LadderRange, RangeStock } from '@/types'
 import { BoardBadge } from '../BoardBadge'
-import { StockHoverDetail } from '../StockHoverDetail'
+import { useStockHover } from '../StockHoverDetail'
 
 interface Props {
-  data: LadderRange
+  data: Lianban.RangeDetail
   selectedPlates: Set<string>
 }
 
-function StockChip({ stock, bannum }: { stock: RangeStock; bannum: number }) {
+function StockChip({ stock, bannum }: { stock: Lianban.RangeStock; bannum: number }) {
+  const { show, hide } = useStockHover()
   return (
     <div
+      onMouseEnter={(event) =>
+        show(
+          {
+            name: stock.name,
+            code: stock.code,
+            bannum,
+            tag: stock.bantype,
+            plate: stock.reason,
+            zf: stock.zf,
+            ftime: stock.ftime,
+            etime: stock.etime,
+            fund: stock.fund,
+            amount: stock.amount,
+            realsz: stock.realsz,
+            realhs: stock.realhs,
+          },
+          event.currentTarget,
+        )
+      }
+      onMouseLeave={hide}
       className="group relative min-w-0 rounded-[4px] bg-muted/50 px-1 py-0.5 leading-4"
       title={`${stock.name} ${stock.code} · ${stock.bantype} · 封单 ${stock.fund ?? '--'} · 成交额 ${stock.amount ?? '--'}`}
     >
@@ -29,21 +49,6 @@ function StockChip({ stock, bannum }: { stock: RangeStock; bannum: number }) {
         </span>
       </div>
       <div className="truncate text-[9px] text-text-3">{stock.reason || '--'}</div>
-
-      <StockHoverDetail
-        name={stock.name}
-        code={stock.code}
-        bannum={bannum}
-        tag={stock.bantype}
-        plate={stock.reason}
-        zf={stock.zf}
-        ftime={stock.ftime}
-        etime={stock.etime}
-        fund={stock.fund}
-        amount={stock.amount}
-        realsz={stock.realsz}
-        realhs={stock.realhs}
-      />
     </div>
   )
 }

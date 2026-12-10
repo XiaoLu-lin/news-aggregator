@@ -1,12 +1,13 @@
+/** 公共类型：跨接口的全局响应包裹 + 通用状态。 */
+
 /**
  * 全局 API 响应类型——skill 约定的完整 GlobalResponse。
  *
- * declare global 让它在任意文件里直接可用，无需 import。
  * 关键：success 是业务成功标志，前端据此判断是否继续往下走；
  * alertMsg 是给用户看的提示，失败时弹窗展示。
  */
 declare global {
-  /** 统一响应包裹（skill vue-admin-api 规范） */
+  /** 统一响应包裹 */
   interface GlobalResponse<T = unknown> {
     /** 业务是否成功——前端核心判断字段 */
     success: boolean
@@ -29,6 +30,9 @@ declare global {
     has_more: boolean
     next: string | null
   }
+
+  /** 通用连接状态 */
+  type ConnStatus = 'connecting' | 'live' | 'error'
 }
 
 export {}

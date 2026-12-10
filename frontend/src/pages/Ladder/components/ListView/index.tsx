@@ -1,12 +1,6 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { Badge } from '@/components'
+import { Badge, Skeleton } from '@/components'
 import { cn } from '@/lib/utils'
-import type {
-  KlineStock,
-  LadderSortKey,
-  LianbanData,
-  LianbanStock,
-} from '@/types'
 import {
   formatAmount,
   plateChipClass,
@@ -16,11 +10,11 @@ import {
 import { MiniKline } from '../MiniKline'
 
 interface Props {
-  data: LianbanData
-  sortKey: LadderSortKey
+  data: Lianban.LadderDetail
+  sortKey: Lianban.SortKey
   showEliminated: boolean
   selectedPlates: Set<string>
-  klineMap: Map<string, KlineStock>
+  klineMap: Map<string, Lianban.KlineStock>
   klineLoading: boolean
   tones: Map<string, PlateTone>
 }
@@ -69,7 +63,7 @@ export function ListView({
           ...group,
           stocks: (
             sortStocks(group.stocks, sortKey) as Array<
-              LianbanStock & { bannum: number }
+              Lianban.Stock & { bannum: number }
             >
           ).filter(
             (stock) =>
@@ -161,7 +155,7 @@ export function ListView({
                   <Cell>{formatAmount(stock.amount)}</Cell>
                   <Cell className="py-0.5">
                     {klineLoading && !klineMap.has(stock.code) ? (
-                      <span className="text-text-3">加载中…</span>
+                      <Skeleton className="h-[44px] w-[120px]" />
                     ) : (
                       <MiniKline points={klineMap.get(stock.code)?.kline ?? []} />
                     )}

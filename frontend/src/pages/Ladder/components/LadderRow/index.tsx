@@ -1,12 +1,11 @@
-import type { LadderSortKey, LianbanGroup } from '@/types'
 import { cn } from '@/lib/utils'
 import { sortStocks, type PlateTone } from '../../lib/ladder'
 import { BoardBadge } from '../BoardBadge'
 import { StockCard } from '../StockCard'
 
 interface Props {
-  group: LianbanGroup
-  sortKey: LadderSortKey
+  group: Lianban.Group
+  sortKey: Lianban.SortKey
   showEliminated: boolean
   tones: Map<string, PlateTone>
 }

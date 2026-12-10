@@ -22,13 +22,12 @@ import {
   patchSource,
   reorderSources,
 } from '@/api-services/modules/news'
-import type { SourceInfo } from '@/types'
 import { AddSourceForm } from './AddSourceForm'
 import { SourceItem } from './SourceItem'
 
 interface Props {
   open: boolean
-  sources: SourceInfo[]
+  sources: News.SourceItem[]
   onClose: () => void
   onChanged: () => void | Promise<void>
   notify: (message: string) => void
@@ -64,7 +63,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
     }
   }
 
-  const toggle = async (source: SourceInfo): Promise<void> => {
+  const toggle = async (source: News.SourceItem): Promise<void> => {
     const next = !source.enabled
     setBusy(source.key)
     try {
@@ -78,7 +77,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
     }
   }
 
-  const remove = async (source: SourceInfo): Promise<void> => {
+  const remove = async (source: News.SourceItem): Promise<void> => {
     if (!window.confirm(`删除「${source.name}」？历史快讯会保留。`)) {
       return
     }

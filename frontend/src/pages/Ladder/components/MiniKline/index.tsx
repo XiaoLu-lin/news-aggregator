@@ -1,8 +1,7 @@
-import type { KlinePoint } from '@/types'
 import { cn } from '@/lib/utils'
 
 interface Props {
-  points: KlinePoint[]
+  points: Lianban.KlinePoint[]
   className?: string
 }
 

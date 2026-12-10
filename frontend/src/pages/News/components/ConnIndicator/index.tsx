@@ -1,5 +1,4 @@
 import { cn } from '@/lib/utils'
-import type { ConnStatus } from '@/types'
 
 const LABEL: Record<ConnStatus, string> = {
   live: '实时',

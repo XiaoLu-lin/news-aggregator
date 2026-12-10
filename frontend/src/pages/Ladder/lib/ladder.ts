@@ -1,11 +1,3 @@
-import type {
-  LadderSortKey,
-  LianbanData,
-  LianbanGroup,
-  LianbanStock,
-  RangeRow,
-} from '@/types'
-
 /** 板块热度前 5 名依次上色，其余灰描边——与源站的排序无关，按封板数算。 */
 export type PlateTone = 'red' | 'orange' | 'pink' | 'purple' | 'gold' | 'muted'
 
@@ -18,7 +10,7 @@ export interface PlateRow {
 }
 
 /** 只统计封板成功的股票；淘汰股不计入热度。 */
-export function buildPlateRows(groups: LianbanGroup[]): PlateRow[] {
+export function buildPlateRows(groups: Lianban.Group[]): PlateRow[] {
   const counts = new Map<string, number>()
   for (const group of groups) {
     for (const stock of group.stocks) {
@@ -38,11 +30,11 @@ export function buildPlateRows(groups: LianbanGroup[]): PlateRow[] {
 export interface PlateColumn extends PlateRow {
   /** 板块内封板股票的成交额合计（元） */
   amount: number
-  byHeight: Map<number, LianbanStock[]>
+  byHeight: Map<number, Lianban.Stock[]>
 }
 
 /** 板块视图的一列：该题材下各连板高度的股票，只统计封板成功的。 */
-export function buildPlateColumns(groups: LianbanGroup[]): PlateColumn[] {
+export function buildPlateColumns(groups: Lianban.Group[]): PlateColumn[] {
   const columns = new Map<string, PlateColumn>()
   for (const group of groups) {
     for (const stock of group.stocks) {
@@ -74,7 +66,7 @@ export function buildPlateColumns(groups: LianbanGroup[]): PlateColumn[] {
 
 /** 板块矩阵的 CSV，带 BOM 让 Excel 正确识别中文。 */
 export function plateCsv(
-  data: LianbanData,
+  data: Lianban.LadderDetail,
   columns: PlateColumn[],
   heights: number[],
 ): string {
@@ -102,7 +94,7 @@ export function plateCsv(
 }
 
 /** 多日视图的板块热度：区间内所有封板股票都计入。 */
-export function buildPlateRowsFromRange(rows: RangeRow[]): PlateRow[] {
+export function buildPlateRowsFromRange(rows: Lianban.RangeRow[]): PlateRow[] {
   const counts = new Map<string, number>()
   for (const row of rows) {
     for (const stocks of Object.values(row.cells)) {
@@ -138,7 +130,7 @@ export function plateChipClass(tone: PlateTone): string {
   }
 }
 
-export const SORT_ITEMS: { key: LadderSortKey; label: string }[] = [
+export const SORT_ITEMS: { key: Lianban.SortKey; label: string }[] = [
   { key: 'zf', label: '涨幅' },
   { key: 'ftime', label: '首封' },
   { key: 'etime', label: '末封' },
@@ -149,10 +141,10 @@ export const SORT_ITEMS: { key: LadderSortKey; label: string }[] = [
 ]
 
 /** 时间类越早越靠前，数值类越大越靠前；空值一律沉底。 */
-export function sortStocks(
-  stocks: LianbanStock[],
-  key: LadderSortKey,
-): LianbanStock[] {
+export function sortStocks<T extends Lianban.Stock>(
+  stocks: T[],
+  key: Lianban.SortKey,
+): T[] {
   const ascending = key === 'ftime' || key === 'etime'
   return [...stocks].sort((a, b) => {
     const av = a[key]
@@ -171,8 +163,8 @@ export function sortStocks(
 
 /** 卡片右侧那格：跟随排序规则切换成对应指标，否则排序结果对用户不可见。 */
 export function formatMetric(
-  stock: LianbanStock,
-  key: LadderSortKey,
+  stock: Lianban.Stock,
+  key: Lianban.SortKey,
 ): string {
   const value = stock[key]
   if (value == null) return '--'

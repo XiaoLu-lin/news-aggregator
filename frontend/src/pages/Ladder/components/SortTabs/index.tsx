@@ -1,11 +1,10 @@
 import { Button, Switch } from '@/components'
 import { cn } from '@/lib/utils'
-import type { LadderSortKey } from '@/types'
 import { SORT_ITEMS } from '../../lib/ladder'
 
 interface Props {
-  sortKey: LadderSortKey
-  onSortChange: (key: LadderSortKey) => void
+  sortKey: Lianban.SortKey
+  onSortChange: (key: Lianban.SortKey) => void
   showEliminated: boolean
   onShowEliminatedChange: (value: boolean) => void
 }

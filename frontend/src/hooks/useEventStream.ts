@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ConnStatus, NewsItem } from '@/types'
 
 interface Handlers {
-  onSnapshot: (items: NewsItem[]) => void
-  onFlash: (item: NewsItem) => void
+  onSnapshot: (items: News.Item[]) => void
+  onFlash: (item: News.Item) => void
 }
 
 /**
@@ -26,13 +25,13 @@ export function useEventStream(handlers: Handlers): ConnStatus {
     es.addEventListener('open', () => setStatus('live'))
 
     es.addEventListener('snapshot', (ev) => {
-      const payload = JSON.parse((ev as MessageEvent).data) as { items: NewsItem[] }
+      const payload = JSON.parse((ev as MessageEvent).data) as { items: News.Item[] }
       ref.current.onSnapshot(payload.items ?? [])
       setStatus('live')
     })
 
     es.addEventListener('flash', (ev) => {
-      ref.current.onFlash(JSON.parse((ev as MessageEvent).data) as NewsItem)
+      ref.current.onFlash(JSON.parse((ev as MessageEvent).data) as News.Item)
     })
 
     es.onerror = () => setStatus('error')
