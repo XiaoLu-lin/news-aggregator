@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ...core.exception import BadRequestError, ConflictError, NotFoundError, ok
+from ...core.url_guard import validate_public_url
 from ...infra.database import SessionLocal
 from ..auth.dependencies import get_current_user
 from ..auth.models import User
@@ -184,10 +185,8 @@ async def create_source(
     current: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """新增一个 RSS / Atom 订阅源。"""
-    url = body.url.strip()
-    if not url.startswith(("http://", "https://")):
-        raise BadRequestError("订阅地址必须以 http:// 或 https:// 开头")
-
+    # 放线程里做：域名解析是阻塞调用，别卡住事件循环
+    url = await asyncio.to_thread(validate_public_url, body.url)
     key = f"{current.id}:{registry.new_rss_id(url)}"
     manager = request.app.state.manager
 
@@ -282,8 +281,7 @@ async def rss_preview(request: Request, url: str = Query(min_length=8)) -> dict[
 
     用户在界面上填完地址点时调用，避免加进去了才发现是 404 或不是订阅格式。
     """
-    if not url.startswith(("http://", "https://")):
-        raise BadRequestError("订阅地址必须以 http:// 或 https:// 开头")
+    url = await asyncio.to_thread(validate_public_url, url)
 
     probe = RssSource()
     probe.bind(key="rss:preview", name="预览", interval=120.0, config={"url": url})
