@@ -26,6 +26,12 @@ SITE_HEADERS = {
 
 CODE_RE = re.compile(r"^\d{6}$")
 
+# 上游抖动/风控的典型表现是「连上后直接被断」（httpx.ReadError，消息为空），
+# 一次就失败对交互式抽屉太糙：传输层错误退避重试两次；
+# 超时和 4xx 不重试——重试只会把 25 秒预算耗光，结果一样是失败。
+RETRY_DELAYS = (0.3, 0.6)
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
 
 class StockError(RuntimeError):
     """源站不可用或返回结构异常。"""
@@ -149,13 +155,65 @@ def _is_code(code: str) -> None:
         raise StockError(f"股票代码应为 6 位数字：{code!r}")
 
 
+def _describe_error(exc: Exception) -> str:
+    """把传输层异常译成能看懂的中文；末尾带上原异常名，方便对着日志查。"""
+    if isinstance(exc, httpx.ReadError):
+        return "源站连接被中断"
+    if isinstance(exc, httpx.ConnectError):
+        return "源站无法连接"
+    if isinstance(exc, httpx.TimeoutException):
+        return "源站响应超时"
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status in (401, 403):
+            return f"源站拒绝访问（HTTP {status}，疑似限流）"
+        if status == 429:
+            return "源站限流（HTTP 429）"
+        return f"源站返回 HTTP {status}"
+    return f"{type(exc).__name__}: {exc}"
+
+
+async def _request(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    *,
+    headers: dict[str, str] | None = SITE_HEADERS,
+    **kwargs: Any,
+) -> httpx.Response:
+    """带退避重试的请求：只重试传输断连与 5xx/429，超时与 4xx 直接抛可读错误。
+
+    headers=None 表示不覆盖客户端默认头（腾讯行情不认站点的 Origin/Referer）。
+    """
+    attempts = len(RETRY_DELAYS) + 1
+    for attempt in range(attempts):
+        last = attempt + 1 == attempts
+        try:
+            resp = await client.request(method, url, headers=headers, **kwargs)
+        except (httpx.ReadError, httpx.ConnectError) as exc:
+            if not last:
+                await asyncio.sleep(RETRY_DELAYS[attempt])
+                continue
+            raise StockError(_describe_error(exc)) from exc
+        except httpx.TimeoutException as exc:
+            raise StockError(_describe_error(exc)) from exc
+        if resp.status_code in RETRYABLE_STATUS and not last:
+            await asyncio.sleep(RETRY_DELAYS[attempt])
+            continue
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise StockError(_describe_error(exc)) from exc
+        return resp
+    raise StockError("源站请求失败")  # 循环正常不会走到这里
+
+
 async def _get_json(client: httpx.AsyncClient, url: str) -> Any:
+    resp = await _request(client, "GET", url)
     try:
-        resp = await client.get(url, headers=SITE_HEADERS)
-        resp.raise_for_status()
         return resp.json()
-    except Exception as exc:  # noqa: BLE001
-        raise StockError(f"{type(exc).__name__}: {exc}") from exc
+    except ValueError as exc:
+        raise StockError(f"源站返回的不是 JSON：{type(exc).__name__}") from exc
 
 
 class TTLCache:
@@ -436,12 +494,8 @@ async def fetch_quotes(
     """腾讯行情：GBK 编码的 `~` 分隔串。URL 过长会被代理截断，调用方按 10 只一批。"""
     if not codes:
         return {}
-    try:
-        resp = await client.get(QT + ",".join(codes))
-        resp.raise_for_status()
-        text = resp.content.decode("gbk", errors="replace")
-    except Exception as exc:  # noqa: BLE001
-        raise StockError(f"{type(exc).__name__}: {exc}") from exc
+    resp = await _request(client, "GET", QT + ",".join(codes), headers=None)
+    text = resp.content.decode("gbk", errors="replace")
 
     out: dict[str, Quote] = {}
     for line in text.splitlines():
@@ -480,16 +534,16 @@ async def get_concepts(
         return ConceptData(concepts=[], items=[])
 
     async def loader() -> ConceptData:
+        resp = await _request(
+            client,
+            "POST",
+            f"{XAPI}/data/getConceptMatch/",
+            data={"code": code, "gnlist": gn, "type": "1"},
+        )
         try:
-            resp = await client.post(
-                f"{XAPI}/data/getConceptMatch/",
-                data={"code": code, "gnlist": gn, "type": "1"},
-                headers=SITE_HEADERS,
-            )
-            resp.raise_for_status()
             payload = resp.json()
-        except Exception as exc:  # noqa: BLE001
-            raise StockError(f"{type(exc).__name__}: {exc}") from exc
+        except ValueError as exc:
+            raise StockError(f"概念匹配返回的不是 JSON：{type(exc).__name__}") from exc
         if not isinstance(payload, dict) or not isinstance(payload.get("list"), list):
             raise StockError("概念匹配返回结构异常")
 
