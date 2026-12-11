@@ -23,6 +23,7 @@ from .infra.hub import Hub
 from .modules.auth.router import router as auth_router
 from .modules.calendar.router import router as calendar_router
 from .modules.etf_breadth.router import router as etf_breadth_router
+from .modules.etf_breadth.scheduler import scheduled_loop as etf_breadth_loop
 from .modules.health.router import router as health_router
 from .modules.ingestion.manager import SourceManager
 from .modules.ingestion.router import router as ingestion_router
@@ -74,6 +75,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     sentiment_task = asyncio.create_task(
         market_sentiment_loop(client, SessionLocal), name="market-sentiment"
     )
+    # ETF 分时累计成交额：交易日 15:05 抓当日 11 类资金曲线
+    etf_breadth_task = asyncio.create_task(
+        etf_breadth_loop(client, SessionLocal), name="etf-breadth"
+    )
 
     try:
         yield
@@ -82,9 +87,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         security_task.cancel()
         lianban_task.cancel()
         sentiment_task.cancel()
+        etf_breadth_task.cancel()
         await asyncio.gather(
             retention_task, security_task, lianban_task, sentiment_task,
-            return_exceptions=True,
+            etf_breadth_task, return_exceptions=True,
         )
         await manager.shutdown()
         await client.aclose()

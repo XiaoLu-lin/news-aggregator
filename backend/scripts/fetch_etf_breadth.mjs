@@ -5,7 +5,8 @@
 const UA = 'Mozilla/5.0 Chrome/138';
 const UT = 'bd1d9ddb04089700cf9c27f6f7426281';
 const CLIST = 'https://push2.eastmoney.com/api/qt/clist/get';
-const TRENDS = 'https://push2his.eastmoney.com/api/qt/stock/trends2/get';
+// push2his 域名会被服务端拒连（curl 52 / UND_ERR_SOCKET）；push2 同路径接口数据一致且稳定
+const TRENDS = 'https://push2.eastmoney.com/api/qt/stock/trends2/get';
 const HEADERS = { 'User-Agent': UA, 'Referer': 'https://quote.eastmoney.com/' };
 
 // 11 类前缀（长在前，避免创业板吃掉创业板50）
