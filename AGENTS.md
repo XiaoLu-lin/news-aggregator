@@ -35,6 +35,8 @@ backend/app/
                    # calendar/ 与 lianban/ 是按需拉取的单源快照，不进 ingestion 的 20 秒采集
                    # lianban/ 另有 retention/（30 天清理），按源站返回的 date upsert 快照
                    # lianban/service 的 range/kline 是同源只读接口，按 key 做 TTL 缓存，不落表
+                   # market_sentiment/ 与 etf_breadth/ 各有 scheduler（交易日 15:20 / 15:05 常驻协程）
+                   # etf_breadth/ 交易日取自分时时间戳，不用 today()；脚本只是 service 的 CLI 外壳
                    # security/ 无 router，纯 service，由 auth 路由调用
 
 frontend/src/
