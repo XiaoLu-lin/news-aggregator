@@ -3,7 +3,6 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { AppLayout } from '@/layouts/AppLayout'
 import { CalendarPage } from '@/pages/Calendar'
-import { EtfBreadthPage } from '@/pages/EtfBreadth'
 import { LadderPage } from '@/pages/Ladder'
 import { LoginPage } from '@/pages/Login'
 import { NewsPage } from '@/pages/News'
@@ -41,7 +40,6 @@ export const router = createBrowserRouter([
       { index: true, element: <NewsPage /> },
       { path: 'calendar', element: <CalendarPage /> },
       { path: 'ladder', element: <LadderPage /> },
-      { path: 'etf-breadth', element: <EtfBreadthPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
