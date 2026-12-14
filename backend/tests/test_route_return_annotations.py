@@ -20,7 +20,6 @@ from app.core.exception import ok
 ROUTER_MODULES = [
     "app.modules.auth.router",
     "app.modules.calendar.router",
-    "app.modules.etf_breadth.router",
     "app.modules.health.router",
     "app.modules.ingestion.router",
     "app.modules.lianban.router",
