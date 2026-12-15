@@ -92,3 +92,31 @@ it('搜索防抖只提交最后的关键词，搜索期间忽略实时推送', a
   push(news('无关消息'))
   expect(screen.queryByText('无关消息')).toBeNull()
 })
+
+it('首次失败可重试，不显示成空列表', async () => {
+  mockStream()
+  load.mockRejectedValueOnce(new Error('断网'))
+  render(<NewsPage />)
+  await userEvent.click(await screen.findByText('重试'))
+  expect(await screen.findByText('原有消息')).toBeTruthy()
+})
+
+it('查看暂存推送时，旧快照不会覆盖尚未落入快照的新消息', async () => {
+  const { scroll, push, user } = await mount()
+  scroll(120)
+  push(news('刚推送', 3))
+  await user.click(screen.getByText('有 1 条新快讯'))
+  expect(screen.getByText('刚推送')).toBeTruthy()
+  expect(screen.getByText('原有消息')).toBeTruthy()
+})
+
+it('后台标签页按 ID 计数，回到前台清零', async () => {
+  const { push } = await mount()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  push(news('后台快讯', 3))
+  push(news('后台快讯', 3))
+  expect(document.title).toBe('(1) 聚合快讯 · 财经快讯')
+  hidden.mockReturnValue(false)
+  fireEvent(document, new Event('visibilitychange'))
+  expect(document.title).toBe('聚合快讯 · 财经快讯')
+})

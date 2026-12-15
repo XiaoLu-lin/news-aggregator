@@ -1,3 +1,4 @@
+import { Search, X } from 'lucide-react'
 import { Button, Input } from '@/components'
 import { cn } from '@/lib/utils'
 
@@ -30,15 +31,7 @@ export function SearchInput({
         className,
       )}
     >
-      <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true" className="shrink-0">
-        <circle cx="5.5" cy="5.5" r="4" fill="none" stroke="currentColor" strokeWidth="1.4" />
-        <path
-          d="M8.6 8.6 L11.4 11.4"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-      </svg>
+      <Search className="size-3.5 shrink-0" aria-hidden="true" />
 
       <Input
         value={value}
@@ -56,7 +49,7 @@ export function SearchInput({
           onClick={() => onChange('')}
           aria-label="清除"
         >
-          ✕
+          <X className="size-3" />
         </Button>
       )}
     </div>

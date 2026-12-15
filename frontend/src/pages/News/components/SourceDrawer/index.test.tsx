@@ -61,3 +61,17 @@ it('内置源不显示删除，取消确认不会删除订阅', async () => {
   await user.click(screen.getByTitle('删除 订阅'))
   expect(api.remove).not.toHaveBeenCalled()
 })
+
+it('拖动后先显示新顺序，保存失败恢复原顺序', async () => {
+  let reject = () => {}
+  api.reorder.mockImplementationOnce(() => new Promise((_, fail) => {
+    reject = () => fail(new Error('保存失败'))
+  }))
+  const { user, notify } = mount()
+  const order = () => screen.getAllByRole('switch').map(el => el.getAttribute('aria-label'))
+  await user.click(screen.getByText('模拟拖动'))
+  expect(order()).toEqual(['关闭 订阅', '关闭 财联社'])
+  reject()
+  await waitFor(() => expect(order()).toEqual(['关闭 财联社', '关闭 订阅']))
+  expect(notify).toHaveBeenCalledOnce()
+})

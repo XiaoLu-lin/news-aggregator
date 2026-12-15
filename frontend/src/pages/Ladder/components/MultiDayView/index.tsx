@@ -1,3 +1,4 @@
+import { ArrowUp } from 'lucide-react'
 import { Fragment } from 'react'
 import { BoardBadge } from '../BoardBadge'
 import { useStockDrawer } from '../StockDrawerContext'
@@ -38,20 +39,20 @@ function StockChip({ stock, bannum }: { stock: Lianban.RangeStock; bannum: numbe
       title={`${stock.name} ${stock.code} · ${stock.bantype} · 封单 ${stock.fund ?? '--'} · 成交额 ${stock.amount ?? '--'}`}
     >
       <div className="flex min-w-0 items-center gap-0.5">
-        <span className="truncate text-[10px] font-medium">{stock.name}</span>
+        <span className="truncate text-[11px] font-medium">{stock.name}</span>
         {stock.isup && (
           <span
-            className="shrink-0 text-[10px] font-bold text-destructive"
+            className="shrink-0 text-[11px] font-bold text-destructive"
             title="次日继续晋级"
           >
-            ↑
+            <ArrowUp className="size-3" aria-hidden="true" />
           </span>
         )}
-        <span className="ml-auto shrink-0 text-[9px] text-text-3">
+        <span className="ml-auto shrink-0 text-[11px] text-text-3">
           {stock.bantype}
         </span>
       </div>
-      <div className="truncate text-[9px] text-text-3">{stock.reason || '--'}</div>
+      <div className="truncate text-[11px] text-text-3">{stock.reason || '--'}</div>
     </div>
   )
 }
@@ -60,22 +61,22 @@ function StockChip({ stock, bannum }: { stock: Lianban.RangeStock; bannum: numbe
  * 多日矩阵：行 = 连板高度（高→低），列 = 交易日（新→旧）。
  *
  * 列宽用 minmax(0,1fr) 平分容器，不设 min-w-max；日期多时压缩每格而不是横向滚动，
- * 这样 9 个交易日也能一屏放下。空格保留「—」，让晋级路径连得起来。
+ * 窄屏按交易日横向滚动。空格保留「—」，让晋级路径连得起来。
  */
 export function MultiDayView({ data, selectedPlates }: Props) {
   return (
-    <div className="w-full pb-2">
+    <div className="w-full overflow-x-auto pb-2">
       <div
         className="grid w-full gap-0.5"
         style={{
-          gridTemplateColumns: `46px repeat(${data.dates.length}, minmax(0, 1fr))`,
+          gridTemplateColumns: `46px repeat(${data.dates.length}, minmax(108px, 1fr))`,
         }}
       >
         <div />
         {data.dates.map((day) => (
           <div
             key={day}
-            className="truncate rounded-[5px] bg-muted px-1 py-1 text-center text-[10px] font-medium tabular-nums"
+            className="truncate rounded-[5px] bg-muted px-1 py-1 text-center text-[11px] font-medium tabular-nums"
             title={day}
           >
             {day.slice(5)}
@@ -96,7 +97,7 @@ export function MultiDayView({ data, selectedPlates }: Props) {
                   className="min-h-[48px] space-y-0.5 rounded-[5px] border-y border-r border-border bg-card p-0.5"
                 >
                   {stocks.length === 0 ? (
-                    <span className="px-1 text-[10px] text-text-3">—</span>
+                    <span className="px-1 text-[11px] text-text-3">—</span>
                   ) : (
                     stocks.map((stock) => (
                       <StockChip

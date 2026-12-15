@@ -93,7 +93,7 @@ export function ConceptTable({ data, loading }: Props) {
                   <td
                     className={cn(
                       'border-b border-border py-1 text-right tabular-nums',
-                      (item.change ?? 0) >= 0 ? 'text-destructive' : 'text-[#1a9c6b]',
+                      (item.change ?? 0) >= 0 ? 'text-destructive' : 'text-fall',
                     )}
                   >
                     {item.change == null ? '--' : `${item.change.toFixed(2)}%`}

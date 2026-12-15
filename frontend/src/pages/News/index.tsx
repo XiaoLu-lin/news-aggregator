@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
-import { toast } from 'sonner'
-import { Button, EmptyState, Skeleton, Switch } from '@/components'
+import { Button, EmptyState, Skeleton, Switch, toast } from '@/components'
 import { PAGE_WIDTH } from '@/lib/layout'
 import { cn } from '@/lib/utils'
 import { fetchSources } from '@/api-services/modules/news'
 import { useEventStream } from '@/hooks/useEventStream'
+import { usePreference } from '@/hooks/usePreference'
 import { useNewsFeed } from '@/hooks/useNewsFeed'
 import {
   ConnIndicator,
@@ -27,16 +27,35 @@ const PREFETCH_PX = 400
  * 主栏：阅读历史时暂存新快讯，回到顶部再显示。
  * 连接状态与数据源入口属于本页（只描述快讯的 SSE 与采集源），不挂在顶栏。
  */
-export function NewsPage() {
+export function NewsPage({ active = true }: { active?: boolean }) {
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [sourceError, setSourceError] = useState(false)
+  const [unread, setUnread] = useState(0)
+  const unseen = useRef(new Set<string>())
+  useEffect(() => {
+    function reset() {
+      if (!document.hidden) {
+        unseen.current.clear()
+        setUnread(0)
+      }
+    }
+    if (!active) setDrawerOpen(false)
+    reset()
+    document.addEventListener('visibilitychange', reset)
+    return () => document.removeEventListener('visibilitychange', reset)
+  }, [active])
+  useEffect(() => {
+    if (active) document.title = (unread ? '(' + unread + ') ' : '') + '聚合快讯 · 财经快讯'
+  }, [active, unread])
   const [sources, setSources] = useState<News.SourceItem[]>([])
   const [sourcesLoading, setSourcesLoading] = useState(true)
   // 两个独立维度：看哪个源（activeSource）+ 是否只看加红（onlyImportant）
-  const [onlyImportant, setOnlyImportant] = useState(false)
-  const [activeSource, setActiveSource] = useState<string | null>(null)
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [onlyImportant, setOnlyImportant] = usePreference('important', false)
+  const [sourceKey, saveSource] = usePreference('source', '')
+  const activeSource = sourceKey || null
 
-  const [input, setInput] = useState('')
-  const [keyword, setKeyword] = useState('')
+  const [input, setInput] = usePreference('keyword', '')
+  const [keyword, setKeyword] = useState(input.trim())
 
   // 普通列表：卡片高度随「标题 / 正文行数 / 股票标签 / 展开全文」变化，
   // 虚拟滚动按固定估值定位会在测量前后跳变，导致重叠和忽大忽小的间距。
@@ -90,7 +109,7 @@ export function NewsPage() {
     setReadingHistory(false)
     main.mergeTop(pending)
     setPending([])
-    void main.reload()
+    void main.refresh()
   }
 
   const status = useEventStream({
@@ -108,6 +127,11 @@ export function NewsPage() {
       if (keyword) return
       if (onlyImportant && !item.important) return
       if (activeSource && item.source !== activeSource) return
+      if (sources.length && !enabledKeys.has(item.source)) return
+      if (active && document.hidden && !main.items.some(row => row.id === item.id)) {
+        unseen.current.add(item.id)
+        setUnread(unseen.current.size)
+      }
       if (readingHistory) queueNews([item])
       else main.pushTop(item)
     },
@@ -117,16 +141,20 @@ export function NewsPage() {
   // 所以切到该源时也按半小时静默刷新一次，避免长时间停在旧数据上
   const refreshMain = main.refresh
   useEffect(() => {
-    if (readingHistory || activeSource !== 'jiuyan') return
+    if (!active || readingHistory || activeSource !== 'jiuyan') return
     const timer = setInterval(() => void refreshMain(), 30 * 60_000)
     return () => clearInterval(timer)
-  }, [activeSource, refreshMain, readingHistory])
+  }, [active, activeSource, refreshMain, readingHistory])
 
   const loadSources = useCallback(async (): Promise<void> => {
     try {
       const res = await fetchSources.fetch()
-      setSources(res.data.data?.items ?? [])
+      const items = res.data.data?.items ?? []
+      setSourceError(false)
+      setSources(items)
+      saveSource(prev => items.some(item => item.enabled && item.key === prev) ? prev : '')
     } catch {
+      setSourceError(true)
       // 后端抖动时保留上一次的源列表，不要把界面清空
     } finally {
       setSourcesLoading(false)
@@ -134,10 +162,11 @@ export function NewsPage() {
   }, [])
 
   useEffect(() => {
+    if (!active) return
     void loadSources()
     const timer = setInterval(() => void loadSources(), 30_000)
     return () => clearInterval(timer)
-  }, [loadSources])
+  }, [active, loadSources])
 
   const notify = useCallback((message: string) => toast(message), [])
 
@@ -154,7 +183,7 @@ export function NewsPage() {
   const loadMore = main.loadMore
   useEffect(() => {
     const sentinel = sentinelRef.current
-    if (!sentinel || !main.hasMore || main.loading || main.loadingMore || main.moreFailed) return
+    if (!active || !sentinel || !main.hasMore || main.loading || main.loadingMore || main.moreFailed) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) loadMore()
@@ -163,7 +192,7 @@ export function NewsPage() {
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [main.hasMore, main.loading, main.loadingMore, main.moreFailed, loadMore, rows.length > 0])
+  }, [active, main.hasMore, main.loading, main.loadingMore, main.moreFailed, loadMore, rows.length > 0])
 
   const runningCount = sources.filter((s) => s.enabled).length
 
@@ -173,7 +202,7 @@ export function NewsPage() {
         <aside
           className={cn(
             'mr-6 flex w-[176px] shrink-0 flex-col gap-3 border-r border-border pt-[18px] pb-4',
-            'max-[820px]:mr-0 max-[820px]:w-full max-[820px]:flex-row max-[820px]:items-center',
+            'max-[820px]:mr-0 max-[820px]:w-full max-[820px]:flex-row max-[820px]:items-center max-sm:flex-wrap',
             'max-[820px]:gap-2.5 max-[820px]:border-r-0 max-[820px]:border-b max-[820px]:py-3',
           )}
         >
@@ -182,13 +211,13 @@ export function NewsPage() {
             onChange={setInput}
             placeholder="搜索标题或正文"
             ariaLabel="搜索快讯"
-            className="max-[820px]:w-[170px] max-[640px]:w-[132px]"
+            className="max-[820px]:w-[170px] max-sm:w-auto max-sm:flex-1"
           />
 
           <nav
             className={cn(
               'flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:thin]',
-              'max-[820px]:flex-row max-[820px]:gap-1 max-[820px]:overflow-x-auto max-[820px]:overflow-y-hidden',
+              'max-sm:order-last max-sm:basis-full max-[820px]:flex-row max-[820px]:gap-1 max-[820px]:overflow-x-auto max-[820px]:overflow-y-hidden',
               'max-[820px]:[scrollbar-width:none]',
             )}
             aria-label="按数据源筛选"
@@ -197,7 +226,7 @@ export function NewsPage() {
               variant="nav"
               size="nav"
               active={activeSource === null}
-              onClick={() => setActiveSource(null)}
+              onClick={() => saveSource('')}
             >
               全部
             </Button>
@@ -212,7 +241,7 @@ export function NewsPage() {
                     size="nav"
                     active={activeSource === source.key}
                     // 再点一次同一个源就取消，回到全部源
-                    onClick={() => setActiveSource((prev) => (prev === source.key ? null : source.key))}
+                    onClick={() => saveSource(activeSource === source.key ? '' : source.key)}
                   >
                     {source.name}
                   </Button>
@@ -228,12 +257,12 @@ export function NewsPage() {
               onlyImportant && 'text-foreground',
             )}
           >
-            <span className="max-[640px]:hidden">只看重点</span>
+            <span>只看重点</span>
             <Switch checked={onlyImportant} onCheckedChange={setOnlyImportant} aria-label="只看重点" />
           </div>
         </aside>
 
-        <section className="flex min-w-0 flex-1 flex-col">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* 页面级状态条：只对本页成立，所以放在页面里而不是顶栏 */}
           <div className="flex shrink-0 items-center gap-2 pt-[15px] pb-[3px]">
             <ConnIndicator status={status} />
@@ -261,6 +290,12 @@ export function NewsPage() {
           >
             {main.loading && main.items.length === 0 ? (
               <NewsSkeleton />
+            ) : main.failed || (sourceError && !sources.length) ? (
+              <EmptyState tone="danger" text={main.failed ? '快讯加载失败' : '数据源加载失败'}
+                action={<Button size="sm" onClick={() => { void loadSources(); void main.reload() }}>重试</Button>} />
+            ) : !sourcesLoading && !enabledSources.length ? (
+              <EmptyState text="没有启用的数据源"
+                action={<Button size="sm" onClick={() => setDrawerOpen(true)}>管理数据源</Button>} />
             ) : rows.length === 0 ? (
               <EmptyState
                 text={
@@ -316,10 +351,10 @@ export function NewsPage() {
       )}
 
       <SourceDrawer
-        open={drawerOpen}
+        open={active && drawerOpen}
         sources={sources}
         onClose={() => setDrawerOpen(false)}
-        onChanged={loadSources}
+        onChanged={async () => { await loadSources(); await main.refresh() }}
         notify={notify}
       />
     </>

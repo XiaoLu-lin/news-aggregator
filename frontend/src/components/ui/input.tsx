@@ -13,7 +13,7 @@ function Input({ className, type, ...props }: ComponentProps<'input'>) {
       type={type}
       data-slot="input"
       className={cn(
-        'h-full w-full min-w-0 border-0 bg-transparent text-[12.5px] text-foreground outline-none',
+        'h-full w-full min-w-0 border-0 bg-transparent text-[13px] text-foreground outline-none',
         'placeholder:text-text-3 disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}

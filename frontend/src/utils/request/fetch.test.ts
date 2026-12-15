@@ -1,6 +1,6 @@
 import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import { expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
+import { toast } from '@/components'
 import { request, isCancelled } from './index'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))

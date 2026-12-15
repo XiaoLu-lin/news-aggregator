@@ -29,12 +29,14 @@ export function FengdanChart({ today, last }: Props) {
     const container = containerRef.current
     if (!container) return
 
+    const colors = getComputedStyle(container)
+    const rise = colors.getPropertyValue('--destructive').trim()
     const chart: IChartApi = createChart(container, {
       width: container.clientWidth,
       height: 320,
       layout: {
         background: { color: 'transparent' },
-        textColor: '#9aa1ac',
+        textColor: colors.getPropertyValue('--text-3').trim(),
         attributionLogo: false,
       },
       grid: {
@@ -75,7 +77,7 @@ export function FengdanChart({ today, last }: Props) {
     const lastPoints = toPoints(last)
 
     const todaySeries = chart.addSeries(LineSeries, {
-      color: '#e0442e',
+      color: rise,
       lineWidth: 2,
       title: '今日涨停封单（亿）',
       crosshairMarkerRadius: 4,

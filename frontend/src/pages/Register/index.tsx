@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Button, Card, Input } from '@/components'
+import { Link, useLocation } from 'react-router-dom'
+import { Button, Card, Input, PasswordInput } from '@/components'
 import { useAuth } from '@/hooks/useAuth'
 
 /** 前端表单校验：只管格式，接口返回的业务错误由 request 拦截器 toast 弹窗。 */
@@ -18,7 +18,7 @@ function validate(username: string, password: string, confirm: string): string |
 
 export function RegisterPage() {
   const { signUp } = useAuth()
-  const navigate = useNavigate()
+  const { state } = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -36,7 +36,6 @@ export function RegisterPage() {
     setError(null)
     try {
       await signUp(username, password)
-      navigate('/', { replace: true })
     } catch {
       // 接口错误（如用户名已存在）已由 request 拦截器 toast 弹窗，这里不重复展示
     } finally {
@@ -62,25 +61,23 @@ export function RegisterPage() {
             autoComplete="username"
             className="h-9 rounded-md border border-border px-3"
           />
-          <Input
+          <PasswordInput
             value={password}
             onChange={(ev) => {
               setPassword(ev.target.value)
               if (error) setError(null)
             }}
-            type="password"
             placeholder="密码"
             aria-label="密码"
             autoComplete="new-password"
             className="h-9 rounded-md border border-border px-3"
           />
-          <Input
+          <PasswordInput
             value={confirm}
             onChange={(ev) => {
               setConfirm(ev.target.value)
               if (error) setError(null)
             }}
-            type="password"
             placeholder="确认密码"
             aria-label="确认密码"
             autoComplete="new-password"
@@ -97,7 +94,7 @@ export function RegisterPage() {
 
         <p className="mt-4 text-center text-xs text-text-3">
           已有账号？
-          <Link to="/login" className="ml-1 text-ring hover:underline">
+          <Link state={state} to="/login" className="ml-1 text-ring hover:underline">
             登录
           </Link>
         </p>

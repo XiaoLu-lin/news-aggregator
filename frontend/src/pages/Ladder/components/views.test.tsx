@@ -31,11 +31,11 @@ it('多日矩阵按选中板块过滤', () => {
   expect(screen.queryByTitle('次日继续晋级')).toBeNull()
 })
 
-it.each(['空列表', '请求失败', '缺少数据'])('市场情绪%s时展示空态', async scenario => {
+it.each(['空列表', '请求失败', '缺少数据'])('市场情绪%s时展示对应状态', async scenario => {
   if (scenario === '请求失败') load.mockRejectedValueOnce(new Error('离线'))
   else load.mockResolvedValueOnce({ data: { data: scenario === '空列表' ? { items: [] } : null } })
   render(<MarketSentimentTable />)
-  expect(await screen.findByText('暂无数据')).toBeTruthy()
+  expect(await screen.findByText(scenario === '空列表' ? '暂无数据' : '市场情绪加载失败')).toBeTruthy()
 })
 
 it('默认最近三天，展开查看历史和零值，再收起', async () => {
@@ -52,6 +52,17 @@ it('默认最近三天，展开查看历史和零值，再收起', async () => {
   expect(screen.getAllByText('0')).toHaveLength(3)
   await user.click(expand)
   expect(screen.getByText('1007')).toBeTruthy()
-  await user.click(screen.getByText('收起'))
+  await user.click(screen.getByRole('button', { name: '收起' }))
   expect(screen.queryByText('1007')).toBeNull()
+})
+
+it('市场情绪加载失败后可重新加载，并记住折叠选择', async () => {
+  load.mockRejectedValueOnce(new Error('离线')).mockResolvedValue({ data: { data: { items: [] } } })
+  const first = render(<MarketSentimentTable />)
+  await userEvent.click(await screen.findByText('重试'))
+  expect(await screen.findByText('暂无数据')).toBeTruthy()
+  await userEvent.click(screen.getByText('市场情绪'))
+  first.unmount()
+  render(<MarketSentimentTable />)
+  expect(screen.getByText('市场情绪').getAttribute('aria-expanded')).toBe('false')
 })

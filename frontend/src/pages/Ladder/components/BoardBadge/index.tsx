@@ -28,12 +28,12 @@ export function BoardBadge({ bannum, compact = false }: Props) {
       <span
         className={cn(
           'leading-none font-semibold tabular-nums',
-          compact ? 'text-[17px]' : 'text-[22px]',
+          compact ? 'text-lg' : 'text-[22px]',
         )}
       >
         {bannum}
       </span>
-      <span className={cn('opacity-80', compact ? 'mt-0.5 text-[9px]' : 'mt-1 text-[10px]')}>
+      <span className={cn('opacity-80', compact ? 'mt-0.5 text-[11px]' : 'mt-1 text-[11px]')}>
         连板
       </span>
     </div>

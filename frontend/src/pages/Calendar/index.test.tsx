@@ -44,3 +44,20 @@ it('加载失败后点击重试强制刷新', async () => {
   expect(await screen.findByText('今天')).toBeTruthy()
   expect(load).toHaveBeenLastCalledWith({ range: 'week', refresh: true })
 })
+
+it('保留展开日期，有详情的事件可用键盘切换', async () => {
+  const user = userEvent.setup()
+  const details = { ...events[0], content: '事件详情' }
+  const days = [{ ...week.days[0], events: [details] }]
+  load.mockResolvedValue({ data: { data: { ...week, days } } })
+  const first = render(<CalendarPage />)
+  await user.click(await screen.findByText('全天 开盘'))
+  first.unmount()
+  render(<CalendarPage />)
+  const button = await screen.findByRole('button', { name: '开盘' })
+  button.focus()
+  await user.keyboard('{Enter}')
+  expect(button.getAttribute('aria-expanded')).toBe('true')
+  await user.keyboard(' ')
+  expect(button.getAttribute('aria-expanded')).toBe('false')
+})

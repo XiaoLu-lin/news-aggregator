@@ -1,5 +1,5 @@
 import axios, { type AxiosError } from 'axios'
-import { toast } from 'sonner'
+import { toast } from '@/components'
 import { canRenew, recoveryFor } from './session'
 import { Fetch } from './fetch'
 
@@ -23,6 +23,12 @@ const HTTP_UNAUTHORIZED = 401
 function filterEmptyFields(obj: Record<string, unknown>): Record<string, unknown> {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== ''))
+}
+
+const reported = new WeakSet<object>()
+
+export function alreadyReported(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && reported.has(error)
 }
 
 export const request = new Fetch({
@@ -55,11 +61,13 @@ export const request = new Fetch({
       const showMessage = (
         response.config as { otherOptions?: { showMessage?: boolean } }
       )?.otherOptions?.showMessage
+      const failure = new Error(errMsg)
       if (showMessage !== false) {
+        reported.add(failure)
         toast.error(errMsg)
       }
       // 抛成普通对象，调用方 catch 后从 .message 取到的是中文业务提示
-      return Promise.reject(new Error(errMsg))
+      return Promise.reject(failure)
     }
 
     return response
@@ -79,12 +87,17 @@ export const request = new Fetch({
       )?.otherOptions?.showMessage
       if (showMessage !== false) {
         const payload = error.response?.data as GlobalResponse<unknown> | undefined
+        reported.add(error)
         toast.error(payload?.alertMsg || '登录已过期，请重新登录')
       }
       return Promise.reject(error)
     }
 
+    if (error.config?.url === '/api/auth/me' || error.config?.url === '/api/auth/refresh') {
+      return Promise.reject(error)
+    }
     if (error.code === 'ECONNABORTED') {
+      reported.add(error)
       toast.error('请求超时，请稍后重试')
       return Promise.reject(error)
     }
@@ -92,6 +105,7 @@ export const request = new Fetch({
     // 非 200 的 HTTP 错误（如 500）：后端异常处理器没兜住的情况
     const payload = error.response?.data as GlobalResponse<unknown> | undefined
     const errMsg = payload?.alertMsg || error.message || '网络错误'
+    reported.add(error)
     toast.error(errMsg)
     return Promise.reject(error)
   },

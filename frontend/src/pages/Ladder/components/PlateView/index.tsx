@@ -197,7 +197,7 @@ export function PlateView({ data, selectedPlates }: Props) {
                             {stock.tag && (
                               <span
                                 className={cn(
-                                  'absolute -top-1 -right-1 rounded-[3px] px-1 text-[9px] leading-4 text-white',
+                                  'absolute -top-1 -right-1 rounded-[3px] px-1 text-[11px] leading-4 text-white',
                                   stock.tag === 'T字'
                                     ? 'bg-[#f08a22]'
                                     : 'bg-destructive',
