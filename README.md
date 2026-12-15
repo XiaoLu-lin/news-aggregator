@@ -14,6 +14,9 @@
 - **实时推送**：SSE 推新，断线自动重连，重连后自动补齐
 - **游标分页 + 触底加载**：滚到距底部 400px 自动取下一页，不用 offset 分页
 - **多维筛选**：按源（单选）× 按重要度（开关）× 关键词，三者可自由组合
+- **快讯阅读**：向下翻阅时继续分页，新消息暂存在右下角提示中。点击提示或滚回顶部即可查看。顶部实时列表最多保留 800 条，继续下翻可加载更早的消息。
+- **市场情绪**：在连板天梯查看涨跌家数、涨跌分布和涨跌停统计。
+- **个股信息**：支持查看个股详情、概念匹配、相关新闻及公告。
 - **源可配置**：启停、改名、拖拽排序都存在库里，改完即时生效，不用重启
 - **自愈**：单源失败走指数退避，连续无更新自动降频，不影响其他源
 - **财经日历**：东方财富单一数据源，`today` / `week` 两个视图，进程内 TTL 缓存
@@ -31,7 +34,7 @@
 | 前端 UI | shadcn/ui (Radix) · lucide-react · sonner · dnd-kit · react-router-dom 7 |
 | 请求层 | axios（`utils/request/` 封装：请求去重 + 统一错误提示） |
 | 部署 | Docker Compose · Nginx（静态托管 + SSE 反代） |
-| 测试 | pytest（112 项，覆盖分页游标 / 间隔夹紧 / 退避与健康判定 / RSS 解析 / 种子认领 / 响应包裹与路由注解 / 登录锁定与注册封杀 / 连板快照与多日矩阵 / K 线归一化） |
+| 测试 | Vitest + Testing Library（快讯、请求、数据源、行情、日历和主题）和 pytest（覆盖分页游标 / 间隔夹紧 / 退避与健康判定 / RSS 解析 / 种子认领 / 响应包裹与路由注解 / 登录锁定与注册封杀 / 连板快照与多日矩阵 / K 线归一化） |
 
 ## 数据源
 
@@ -110,11 +113,13 @@ pnpm dev          # http://localhost:5173，已配置 API/SSE 代理
 
 ```bash
 # 后端
-cd backend && uv run pytest -q
+(cd backend && uv run pytest -q)
 
-# 前端：只做类型检查与构建（暂无组件测试）
-cd frontend && pnpm build
+# 前端单元测试和组件测试、类型检查与生产构建
+(cd frontend && pnpm test && pnpm build)
 ```
+
+在 `frontend/` 中运行 `pnpm test:watch` 可监听文件变化，`pnpm test:coverage` 生成 [覆盖率报告](frontend/coverage/index.html)。测试使用 jsdom 和模拟数据，无需启动后端。
 
 ## API
 
@@ -124,6 +129,8 @@ cd frontend && pnpm build
 | `POST /api/auth/login` | 用户名 + 密码登录；同账号同 IP 连错 3 次后锁定 1 分钟 |
 | `POST /api/auth/logout` | 清除登录 cookie（幂等） |
 | `GET /api/auth/me` | 当前用户，用于刷新页面后恢复登录态 |
+| `GET /api/market-sentiment` | 市场情绪快照 |
+| `GET /api/stock/{code}/concepts` | 个股概念匹配 |
 | `GET /api/news` | 分页查询。`limit` / `before`（游标）/ `q` / `source` / `important` |
 | `GET /api/sources` | 当前用户的源配置与运行状态 |
 | `PATCH /api/sources/{key}` | 改启用、显示、名称、间隔 |
