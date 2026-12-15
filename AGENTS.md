@@ -1,104 +1,166 @@
-# AGENTS.md — news-aggregator
+# AGENTS.md — 财经快讯聚合
 
-> 给 AI 编码助手的开发约定。使用者文档见 [README.md](README.md)。
-> 技术栈与依赖版本看 `backend/pyproject.toml` / `frontend/package.json`，这里不重复。
+## 项目定位
 
-## 优先级
+这是个人日常看盘和复盘使用的 Web 应用。主要页面是聚合快讯、财经日历和连板天梯。
+优先保证行情数据准确、阅读不中断、服务异常可恢复。保持现有架构轻量，按实际需求增加复杂度。
 
-1. 守住分层与目录归属；宁可多建一个文件夹，不要堆在一个文件里。
-2. UI 走 shadcn 封装，接口走 `utils/request`；不手写现成组件、不裸 `fetch`。
-3. 前后端响应契约一致。
-4. 可维护性 > 省事，确定性 > 花哨。
+- 用户功能、安装和部署见 [README.md](README.md)，环境问题见 [排障说明](docs/troubleshooting.md)。
+- 版本与依赖以 `backend/pyproject.toml`、`frontend/package.json` 和对应锁文件为准。
+- 修改前阅读相关实现、调用方和测试。先找已有组件、工具和相似业务，再决定是否抽象。
+- 只修改任务涉及的代码。发现额外问题时说明影响，不顺手重构无关模块或改变其他交互。
 
-## 命令
+## 开始工作与变更边界
+
+1. 先检查当前分支和工作区，保留用户未提交的改动。继续当前任务时沿用已有工作分支。
+2. 新功能、较大改造、修复和样式调整都从最新主干 `main` 创建 `feat/<功能名>` 或 `fix/<主题>` 分支。
+3. 涉及多个模块时先说明影响范围和验证方式。业务口径不明确时先核对现有行为，仍不明确再问用户。
+4. 以下操作先取得用户确认，已有明确授权的同一操作无需重复询问。
+
+   - 删除用户数据、修改数据库结构。
+   - 新增外部或付费 API，改变认证机制或响应契约。
+   - 新增、安装、升级或降级依赖。说明用途、现有方案和代价。
+   - 合并分支、推送远程或发布。区分本地提交、合并和远程发布的授权范围。
+
+不要手工修改 `dist/`、`coverage/`、`node_modules/`、`.venv/` 或 `data/*.db`。
+不要提交运行日志、个人配置、密钥或数据库文件。
+
+## 常用命令
+
+以下命令在各自子目录执行。开发启动命令会持续运行，前后端分别使用独立终端。
 
 ```bash
 # backend/
-uv sync --group dev                                           # quickjs 需 C 编译器
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000     # 禁止 --reload
+uv sync --group dev
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 uv run pytest -q
 
 # frontend/
-pnpm install && pnpm dev    # 5173，已配 /api 与 /events 代理
-pnpm test                   # Vitest 前端回归测试
-pnpm test:watch             # 监听模式
-pnpm test:coverage          # V8 覆盖率报告（coverage/）
-pnpm build                  # tsc --noEmit && vite build，提交前必跑
+pnpm install --frozen-lockfile
+pnpm dev
+pnpm test
+pnpm test:watch
+pnpm test:coverage
+pnpm build
 ```
 
-## 目录与分层
+- 后端保持单 worker，禁止 `--reload`。多进程会重复采集并分裂内存状态，热重载可能因 SSE 长连接无法退出。
+- 前端开发服务器代理 `/api` 和 `/events`，访问地址以 Vite 实际输出为准。先确认服务归属再重启。
+- 后端使用 uv 和 `uv.lock`，前端使用 pnpm 和 `pnpm-lock.yaml`。变更依赖后同步锁文件，不混用包管理器。
+- 测试、构建依赖放入开发依赖组。安装异常先检查版本、工作目录和配置。
 
-```
-backend/app/
-├── main.py        # 只装配：lifespan（建表/种子/采集/清理）+ 异常 + router
-├── core/          # 配置、异常、安全；不出现业务表名词
-├── infra/         # engine/session/init_db/SSE Hub；不认识业务表
-└── modules/<域>/  # router + service + models(有表才建) + schema(补列) + ...
-                   # ingestion/ 另有 adapters/ registry scheduler manager dedup
-                   # calendar/ 与 lianban/ 是按需拉取的单源快照，不进 ingestion 的 20 秒采集
-                   # lianban/ 另有 retention/（30 天清理），按源站返回的 date upsert 快照
-                   # lianban/service 的 range/kline 是同源只读接口，按 key 做 TTL 缓存，不落表
-                   # market_sentiment/ 有 scheduler（交易日 15:20 常驻协程）
-                   # auth/sessions.py 管理 login_sessions 会话签发、轮换与撤销
-                   # security/ 无 router，纯 service，由 auth 路由调用
+## 后端结构与职责
 
-frontend/src/
-├── test/                    # 测试环境和共享数据，*.test.ts(x) 与被测模块就近放置
-├── components/              # 只放跨页复用：EmptyState + ui/(shadcn 封装)
-├── layouts/components/      # 布局专属（TopBar）
-├── pages/<Page>/components/ # 页面专属，一组件一文件夹
-├── hooks/  api-services/modules/<域>/  utils/(request/, format.ts)  router/  lib/(cn, source.ts)
-              api-services/types/  # 全部接口类型的唯一声明处（api.d.ts / global.d.ts）
-```
+代码位于 `backend/app/`。接口由 router 接收和返回，业务规则放在对应域的 service。
 
-每层 `components/` 都有 `index.ts` 统一出口，使用方从目录导入、不深引到具体文件。
-页面专属组件不进全局出口，跨页组件才放 `components/`。
+| 位置 | 职责与边界 |
+|---|---|
+| `main.py` | 只装配 lifespan、异常处理、路由和后台任务的启动与关闭 |
+| `core/` | 配置、通用异常、密码与 JWT 工具，不依赖业务表 |
+| `infra/` | 数据库引擎、会话、初始化入口、SSE Hub，不写业务表 SQL |
+| `modules/auth/` | 注册、登录、当前用户和会话签发、轮换、撤销 |
+| `modules/security/` | 登录失败计数、锁定和注册限制，由认证域调用 |
+| `modules/ingestion/` | 数据源配置、适配器、调度、退避、采集与去重 |
+| `modules/news/` | 快讯查询、分页、实时推送、源名同步和历史清理 |
+| `modules/calendar/` | 按需查询财经日历，独立缓存 |
+| `modules/lianban/` | 按交易日保存单日快照，`retention.py` 清理历史，区间和 K 线只读缓存 |
+| `modules/market_sentiment/` | 交易日定时采集和市场情绪快照 |
+| `modules/stock/` | 服务端聚合个股详情、行情、概念、新闻等数据，按查询键缓存 |
+| `modules/health/` | 服务健康检查，只返回运维所需信息 |
 
-## 分层硬约束
+- 按业务归属建文件。有表才建模型，补列或补索引放在域内 `schema.py`，由 `init_db` 调用。避免空壳分层。
+- 跨域写操作通过表所属域的服务完成。数据源改名调用 `news/service.py` 的 `sync_source_name`，共用事务。
+- 用户的源配置相互隔离，快讯数据全局共享。对外只用裸源键，通过 `source_key()` 和 `resolve_source_id()` 转换。
+- `seed_builtin` 只认领旧数据或补缺失源，不能覆盖用户配置。新增源后同步检查运行中的采集任务。
+- 各源按适配器和配置独立调度。按需查询与独立定时任务保持各自生命周期，不并入快讯采集循环。
+- 计数、锁定、会话过期时间使用 Unix 秒整数，避免 SQLite 读回时间时丢失时区。
 
-- **infra 不写业务表 SQL**：补列/补索引放各域 `schema.py`，由 `init_db` 回调。
-- **跨域不直接写别人的表**：ingestion 改名同步 news 的 `source_name`，走 `news/service.sync_source_name(session, ...)` 共用同一事务。
-- **语义归属优先于使用次数**：只被一个域用的东西留在该域；不需要就别建空 `schemas.py` / repository。
-- **对外一律裸源键**：`{user_id}:jin10` 是内部主键，走 `source_key()` / `resolve_source_id()` 转换。
+## 前端结构与复用
 
-## 前端约定
+代码位于 `frontend/src/`。页面负责组合，复杂交互放入 Hook，纯计算留在对应业务域。
 
-- **有组件优先用组件，不要自己写**：能装现成库/用已有封装就用，不要为了「少一个依赖」手写同类实现——自己写的未必有成熟组件好用、可维护。典型：图表用 `lightweight-charts`、下拉/日期/Toast 用 Radix 或现成库，不手写模拟。
-- 导航 `NavigationMenu`、抽屉 `Sheet`、开关 `Switch`、按钮 `Button`、手风琴 `Accordion`、提示 Sonner `toast.*` —— 不要手写，也不要从原始库直接 import（统一经 `components/ui/` 包一层）。
-- 图标用 `lucide-react`；颜色走主题 token，不硬编码；文字别用三级灰（`text-text-3`）承载正文，看不清就用 `text-foreground`。
-- API 一文件一 `fetch()` 放 `api-services/modules/<域>/`，请求走 `utils/request`。
-- **类型只在 `api-services/types/` 声明一次**：分域的 `api-<域>.d.ts` 各自 `declare namespace`（Auth / Calendar / News / Lianban），公共的 `common.d.ts` 放 `GlobalResponse` / `CursorPage` / `ConnStatus`；调用方直接写 `News.Item`、`Lianban.Stock`，**不 import、不再建第二份 export 式类型**。
-- 受保护 API 的 401 由 utils/request/session.ts 协调续期，只重试一次。登录、注册、退出和刷新接口不参与续期。SSE 永久关闭时先通过 me 恢复会话。
-- 表单格式错误内联展示；接口错误由拦截器 toast；认证失效保留真实 HTTP 401（EventSource 依赖）。
-- 快讯在顶部最多保留 800 条，截断时同步恢复游标。阅读历史时允许继续分页，新消息暂存并在右下角提示。静默刷新只合并新消息，保留分页位置。
-- 动态高度列表用普通 `<ul>` + `IntersectionObserver` 触底加载，**不要虚拟滚动**（固定 `estimateSize` 会导致重叠）。
-- hover 只改上/右/下边框，左边框留给「加红」红条。
+| 位置 | 归属 |
+|---|---|
+| `components/ui/` | shadcn 基础组件及第三方 UI 封装 |
+| `components/` | 跨页复用组件，如 EmptyState、PasswordInput |
+| `layouts/components/` | 布局专属组件，如 TopBar |
+| `pages/<Page>/components/` | 页面专属组件，一组件一文件夹 |
+| `pages/<Page>/lib/` | 页面内的计算、排序、汇总和导出逻辑 |
+| `hooks/` | 有状态逻辑、订阅和共享上下文 |
+| `api-services/modules/<域>/` | 一个接口一个文件，导出 `fetch()`，经模块入口使用 |
+| `api-services/types/` | 分域响应类型 `api-<域>.d.ts` 和公共类型 `common.d.ts` |
+| `utils/request/` | 请求、去重、续期、错误提示 |
+| `test/` | 测试环境、共享数据工厂和模拟设施 |
 
-## 响应契约
+- 各层组件经 `index.ts` 统一导出，使用方从对应目录导入。只在本页使用的组件不进入全局出口。
+- 优先使用现有封装。缺少能力时先评估成熟组件，新增依赖遵守确认规则。
+- 导航用 NavigationMenu，抽屉用 Sheet，开关用 Switch，按钮用 Button，手风琴用 Accordion。
+- Toaster 和 toast 经 `@/components` 导出。Radix 原始组件放在 UI 封装层，页面不直接依赖。
+- Lucide 图标可直接导入。专业图表库如 lightweight-charts 在所属业务组件使用，通用工具无需重复包装。
+- 分域响应类型通过全局命名空间使用，如 `News.Item`、`Lianban.Stock`。不重复声明或另建同名导出类型。
+- 仅在单个接口中使用的请求参数可留在接口文件。公共分页、连接状态和响应类型统一放在 `common.d.ts`。
 
-`GlobalResponse<T> = { success, data, alertMsg, statusCode, errorMsg?, traceLogId? }`，类型见 `frontend/src/api-services/types/common.d.ts`。
+## 接口契约与登录态
 
-- 业务失败：`HTTP 200` + `success:false` + 中文 `alertMsg`；**只有认证失效用 HTTP 401**。
-- `/events` 与 `/healthz` 刻意裸结构，不套包裹。
-- router 返回注解用 `dict[str, Any]` / `dict[str, object]`，写窄会 500。
+- 浏览器业务请求统一走 `utils/request`，不在页面裸用 fetch 或 Axios。实时流使用 EventSource。
+- 普通响应为 `GlobalResponse<T>`，包含 `success`、`data`、`alertMsg`、`statusCode`，可选 `errorMsg`、`traceLogId`。
+- 业务失败使用 HTTP 200、`success: false` 和中文提示。认证失败保留真实 HTTP 401。
+- `/events` 和 `/healthz` 使用原始结构。后端路由返回注解用 `dict[str, Any]` 或 `dict[str, object]`，避免窄类型引发响应校验错误。
+- 认证由 HttpOnly Cookie 承载。前端不把凭证写入浏览器存储、URL 或日志。
+- `auth/sessions.py` 管理独立会话，刷新凭证只存摘要。退出撤销当前会话，不影响其他设备。
+- 受保护请求的并发 401 由 `utils/request/session.ts` 协调续期，每个原请求最多重试一次。
+- 登录、注册、退出、刷新接口不触发自动续期。网络故障与认证失效分别处理。
+- EventSource 停止自动重连时先通过 `me` 恢复会话，再重新订阅，避免并存多条连接。
+- 客户端 IP 按 `X-Real-IP`、`X-Forwarded-For`、socket 顺序读取。仅在可信反向代理是唯一入口时信任转发头。
 
-## 绝对不要
+## UI、图标与可读性
 
-- `uvicorn --reload`：SSE 长连接会卡在 "Waiting for connections to close"，只能 `kill -9`。
-- 多 worker：每进程各起一套采集协程，重复请求源站、状态分裂。
-- 测试里写死「今天」的日期；判断路由注册查 `app.openapi()["paths"]`（`app.routes` 看不到惰性挂载）。
-- 改 `dist/`、`node_modules/`、`.venv/`、`data/*.db` 等生成物/数据文件。
-- `seed_builtin` 覆盖用户已改过的源配置（只认领/补种缺失源）。
+- 修改前对照现有页面。保持紧凑、易扫读的财经界面，避免无关装饰、过度动画和无要求的全局改版。
+- 页面内容宽度复用 `PAGE_WIDTH`，样式合并使用 `cn`。复用现有字号、间距、圆角和阴影。
+- 优先使用主题 token，兼顾明暗主题。正文用 `text-foreground` 或 `text-text-2`，三级灰只用于辅助信息。
+- 快讯卡片左边框保留给重点红条，hover 只改变上、右、下边框。
+- 操作图标统一用 `lucide-react`，不手写已有图标的 SVG，不用字符或 Emoji 替代。K 线等数据图形除外。
+- 图标显式指定尺寸并默认继承文字颜色。辅助图标建议 12px，按钮内 14px，常规操作 16px，标题 18px，空状态 32px。
+- 纯图标按钮提供可访问名称。可展开内容提供明确指示、键盘操作和 `aria-expanded`。
+- 窄屏下避免操作区挤出视口。宽表格允许局部横向滚动，历史详情用抽屉或独立滚动区，保证主列表可读。
 
-## 环境坑
+## 页面交互与状态
 
-- 全新环境直接 `pnpm add` 会只写 lock 不写 `package.json`：手动改 `package.json` → `pnpm install --lockfile-only` → `npm install` → 删 `package-lock.json`。
-- Vite `504 Outdated Optimize Dep`：停前端 → `rm -rf frontend/node_modules/.vite` → 重启。
-- 计数/锁定类时间字段用 Unix 秒整数：SQLite 的 `DateTime(timezone=True)` 读回丢 tzinfo，aware/naive 比较会报错。
-- 安全 IP 取 `X-Real-IP` → `X-Forwarded-For` → socket；仅当前端反代是唯一入口时这些头才可信任。
+- 异步页面区分加载、成功、空数据和失败。首屏优先使用 Skeleton，失败提供重试或其他恢复入口。
+- 后端暂不可用时展示连接状态，支持自动恢复与手动重试。登录后恢复原站内页面。
+- 输入格式错误在表单内展示。接口错误由拦截器统一提示，同一错误不重复弹窗。
+- 提交中防止重复操作。拖拽等即时更新失败时恢复原状态。删除等不可逆操作提供明确确认。
+- 局部状态使用 React 状态，登录和主题分别由 AuthProvider、ThemeProvider 管理。
+- 页面偏好用 `usePreference`，按账号、标签页隔离。需要分享的查询条件使用 URL，服务端数据交由对应业务 Hook 管理。
+- 切换页面尽量保留筛选、排序和阅读位置，切换账号不得沿用上一账号的业务数据。
+- 刷新保留选中日期。历史快照缺失明确提示，回到最新交易日由用户主动选择。
 
-## 边界与检查
+## 异步请求与实时推送
 
-**先问再做**：删除用户数据、改数据库结构、新增付费/外部 API、改动认证或响应契约、合并/发布分支。
-**新功能先开分支**：写新功能或做一轮较大的改造前，先从最新主干切分支（`feat/<功能名>` / `fix/<主题>`），不要在 main 上直接写；确认后再合并。修 bug 与样式微调也在分支上做。
-**每次都做**：改完跑 `pytest -q`、`pnpm test` 与 `pnpm build`；改了结构/命令同步更新本文件。
+- 筛选条件改变后丢弃过期结果。完成、取消、异常都要正确恢复对应加载状态，旧请求不能清掉新请求的缓存。
+- 首次加载、分页、静默刷新区分状态和优先级。请求去重引起的取消不提示业务错误。
+- 分页失败保留游标并允许重试，避免连续触底重复发送。静默刷新合并新数据，保留历史和分页位置。
+- SSE 快照、单条推送和接口数据按消息 ID 去重，合并前应用当前筛选条件。
+- 快讯顶部按 `useNewsFeed.ts` 的 `MAX_ITEMS` 截断并恢复末条游标。历史阅读允许继续翻页，新消息暂存并在右下角提示。
+- 动态高度快讯列表使用普通列表和 IntersectionObserver，不使用固定高度估算的虚拟滚动。
+- 清理定时器、监听器、连接和订阅。检查 React StrictMode 下重复挂载、组件卸载和路由切换的行为。
+
+## 财经数据口径
+
+- 金额、成交量、涨跌幅在接口边界明确单位。计算使用原始数值，展示时再格式化，禁止按带单位的显示文本排序。
+- 区分零值、缺失和无效数据。涨跌使用红涨绿跌，零值按指标语义展示。
+- 区分交易日、自然日和时区。快照按源站实际返回日期保存，禁止用最新数据代替指定历史日期。
+- 明确统计范围、分组和去重口径。例如板块热度只统计封板成功且有题材的股票。
+- 未获确认不改变业务公式。涉及新口径时给出可复算样例，覆盖边界值和缺失数据。
+
+## 测试与交付
+
+- 新增核心逻辑配套测试。修复 Bug 优先写可复现问题的回归用例，不删除或弱化有效断言来通过测试。
+- 前端用 Vitest 和 Testing Library，`*.test.ts(x)` 与被测模块就近放置。后端测试放在 `backend/tests/`。
+- 优先验证可观察行为。共享测试数据使用工厂或夹具，模拟外部依赖，使用临时数据库，不依赖真实上游和用户数据。
+- 日期相关测试使用受控时钟或相对日期。检查路由注册使用 `app.openapi()["paths"]`，避免依赖惰性加载细节。
+- 重点覆盖请求竞争、失败恢复、分页边界、重复消息、统计口径。覆盖率用于找遗漏，不以固定数字代替行为验证。
+- 每次修改后运行后端 `uv run pytest -q`、前端 `pnpm test` 和 `pnpm build`。涉及界面时补查相关布局、主题和交互。
+- CI 在合并请求和主干推送时执行后端测试、前端测试和生产构建。主干推送还检查镜像构建。
+- 修改结构、命令或约束时同步本文件。用户可见行为和使用方法更新 README。
+- 交付说明改动、影响范围、验证结果和未验证事项。检查工作区，区分本次修改与原有改动。
