@@ -32,7 +32,7 @@ const buttonVariants = cva(
         none: '',
         xs: 'h-6 rounded-full px-2 text-xs',
         sm: 'h-7 rounded-full px-3 text-xs',
-        default: 'h-[30px] rounded-full px-3.5 text-[12.5px]',
+        default: 'h-[30px] rounded-full px-3.5 text-[13px]',
         icon: 'size-7 rounded-full',
         nav: 'h-auto w-full px-2.5 py-1 text-[13px] font-normal max-[820px]:w-auto max-[820px]:shrink-0 max-[820px]:rounded-full max-[820px]:border max-[820px]:border-border max-[820px]:px-2.5 max-[820px]:data-[active]:border-primary max-[820px]:data-[active]:bg-primary max-[820px]:data-[active]:text-primary-foreground',
       },

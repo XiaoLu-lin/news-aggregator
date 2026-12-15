@@ -44,12 +44,15 @@ export function StockKline({ bars, marks }: Props) {
     // 右侧由 rightOffset:0 卡住，不能划到今天之后
     const shown = bars
 
+    const colors = getComputedStyle(container)
+    const rise = colors.getPropertyValue('--destructive').trim()
+    const fall = colors.getPropertyValue('--fall').trim()
     const chart: IChartApi = createChart(container, {
       width: container.clientWidth,
       height: 240,
       layout: {
         background: { color: 'transparent' },
-        textColor: '#9aa1ac',
+        textColor: colors.getPropertyValue('--text-3').trim(),
         attributionLogo: false,
       },
       grid: {
@@ -71,12 +74,12 @@ export function StockKline({ bars, marks }: Props) {
       (new Date(`${date}T00:00:00`).getTime() / 1000) as UTCTimestamp
 
     const candles = chart.addSeries(CandlestickSeries, {
-      upColor: '#e0442e',
-      downColor: '#1a9c6b',
-      borderUpColor: '#e0442e',
-      borderDownColor: '#1a9c6b',
-      wickUpColor: '#e0442e',
-      wickDownColor: '#1a9c6b',
+      upColor: rise,
+      downColor: fall,
+      borderUpColor: rise,
+      borderDownColor: fall,
+      wickUpColor: rise,
+      wickDownColor: fall,
     })
     candles.setData(
       shown.map((bar) => ({
@@ -109,8 +112,8 @@ export function StockKline({ bars, marks }: Props) {
             text,
           }))
       const markers = [
-        ...toMarker(marks.zt, 'arrowUp', '#e0442e', 'belowBar', '涨停'),
-        ...toMarker(marks.dt, 'arrowDown', '#1a9c6b', 'aboveBar', '跌停'),
+        ...toMarker(marks.zt, 'arrowUp', rise, 'belowBar', '涨停'),
+        ...toMarker(marks.dt, 'arrowDown', fall, 'aboveBar', '跌停'),
         ...toMarker(marks.zb, 'circle', '#f0a92a', 'aboveBar', '炸板'),
       ].sort((a, b) => a.time - b.time)
       if (markers.length) createSeriesMarkers(candles, markers)
@@ -147,7 +150,7 @@ export function StockKline({ bars, marks }: Props) {
       shown.map((bar) => ({
         time: time(bar.date),
         value: bar.volume,
-        color: bar.close >= bar.open ? 'rgba(224,68,46,0.5)' : 'rgba(26,156,107,0.5)',
+        color: bar.close >= bar.open ? rise + '80' : fall + '80',
       })),
     )
 

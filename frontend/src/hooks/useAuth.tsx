@@ -19,6 +19,8 @@ interface AuthValue {
   user: Auth.UserDetail | null
   /** 首次用 cookie 恢复登录态的过程未完成时为 true，路由守卫需等待它 */
   loading: boolean
+  offline: boolean
+  retry: () => void
   signIn: (username: string, password: string) => Promise<void>
   signUp: (username: string, password: string) => Promise<void>
   signOut: () => Promise<void>
@@ -29,6 +31,9 @@ const AuthContext = createContext<AuthValue | null>(null)
 /** 全局登录态。挂载在 RouterProvider 外层，路由守卫才能读到。 */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Auth.UserDetail | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [offline, setOffline] = useState(false)
+  const retry = useCallback(() => setAttempt(n => n + 1), [])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -47,17 +52,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (!alive) return
         if (axios.isAxiosError(error) && error.response?.status === 401) expire()
-        else timer = window.setTimeout(restore, 5000)
+        else {
+          setOffline(true)
+          timer = window.setTimeout(retry, 5000)
+        }
       }
     }
     window.addEventListener(SESSION_EXPIRED, expire)
-    void restore()
+    setOffline(false)
+    const slow = window.setTimeout(() => setOffline(true), 5000)
+    void restore().finally(() => window.clearTimeout(slow))
     return () => {
       alive = false
+      window.clearTimeout(slow)
       window.clearTimeout(timer)
       window.removeEventListener(SESSION_EXPIRED, expire)
     }
-  }, [])
+  }, [attempt, retry])
 
   const signIn = useCallback(async (username: string, password: string): Promise<void> => {
     await loginApi.fetch({ username, password })
@@ -78,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ user, loading, offline, retry, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   )

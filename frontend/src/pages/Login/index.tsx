@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Button, Card, Input } from '@/components'
+import { Link, useLocation } from 'react-router-dom'
+import { Button, Card, Input, PasswordInput } from '@/components'
 import { useAuth } from '@/hooks/useAuth'
 
 /** 前端表单校验：只管格式，接口返回的业务错误由 request 拦截器 toast 弹窗。 */
@@ -16,7 +16,7 @@ function validate(username: string, password: string): string | null {
 
 export function LoginPage() {
   const { signIn } = useAuth()
-  const navigate = useNavigate()
+  const { state } = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -33,7 +33,6 @@ export function LoginPage() {
     setError(null)
     try {
       await signIn(username, password)
-      navigate('/', { replace: true })
     } catch {
       // 接口错误（含 401 密码错）已由 request 拦截器 toast 弹窗，这里不重复展示
     } finally {
@@ -58,13 +57,12 @@ export function LoginPage() {
             autoComplete="username"
             className="h-9 rounded-md border border-border px-3"
           />
-          <Input
+          <PasswordInput
             value={password}
             onChange={(ev) => {
               setPassword(ev.target.value)
               if (error) setError(null)
             }}
-            type="password"
             placeholder="密码"
             aria-label="密码"
             autoComplete="current-password"
@@ -81,7 +79,7 @@ export function LoginPage() {
 
         <p className="mt-4 text-center text-xs text-text-3">
           还没有账号？
-          <Link to="/register" className="ml-1 text-ring hover:underline">
+          <Link state={state} to="/register" className="ml-1 text-ring hover:underline">
             注册
           </Link>
         </p>

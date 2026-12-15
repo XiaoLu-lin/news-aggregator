@@ -1,3 +1,4 @@
+import { usePreference } from '@/hooks/usePreference'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { Button, EmptyState, Skeleton } from '@/components'
@@ -52,15 +53,21 @@ function shiftDay(iso: string, days: number): string {
  * 排序、板块筛选、淘汰股开关都在前端做，只有换日期 / 换区间 / 刷新才打后端。
  */
 export function LadderPage() {
-  const [view, setView] = useState<LadderView>('单日')
+  const [view, setView] = usePreference<LadderView>('view', '单日')
   const [data, setData] = useState<Lianban.LadderDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [sortKey, setSortKey] = useState<Lianban.SortKey>('etime')
-  const [showEliminated, setShowEliminated] = useState(false)
-  const [selectedPlates, setSelectedPlates] = useState<Set<string>>(new Set())
+  const [sortKey, setSortKey] = usePreference<Lianban.SortKey>('sort', 'etime')
+  const [showEliminated, setShowEliminated] = usePreference('eliminated', false)
+  const [plates, savePlates] = usePreference<string[]>('plates', [])
+  const selectedPlates = useMemo(() => new Set(plates), [plates])
+  const [historyDate, setHistoryDate] = usePreference('historyDate', '')
 
-  const [dateWindow, setDateWindow] = useState<{ start: string; end: string } | null>(null)
+  const [windowEnd, setWindowEnd] = usePreference('rangeEnd', '')
+  const dateWindow = useMemo(() => {
+    const end = windowEnd || data?.date
+    return end ? { start: shiftDay(end, -8), end } : null
+  }, [windowEnd, data?.date])
   const [rangeData, setRangeData] = useState<Lianban.RangeDetail | null>(null)
   const [rangeLoading, setRangeLoading] = useState(false)
   const [rangeError, setRangeError] = useState<string | null>(null)
@@ -88,14 +95,8 @@ export function LadderPage() {
   )
 
   useEffect(() => {
-    void load()
-  }, [load])
-
-  /** 默认窗口 8 个自然日 ≈ 6 个交易日，与源站示例区间一致。 */
-  useEffect(() => {
-    if (!data || dateWindow) return
-    setDateWindow({ start: shiftDay(data.date, -8), end: data.date })
-  }, [data, dateWindow])
+    void load({ date: historyDate || undefined })
+  }, [load, historyDate])
 
   // ---------------- 多日矩阵 ----------------
   const loadRange = useCallback(
@@ -189,35 +190,34 @@ export function LadderPage() {
   }, [groups, showEliminated])
 
   const togglePlate = (plate: string): void => {
-    setSelectedPlates((prev) => {
+    savePlates((prev) => {
       const next = new Set(prev)
       if (next.has(plate)) next.delete(plate)
       else next.add(plate)
-      return next
+      return [...next]
     })
   }
 
   const changeDate = (day: string | null | undefined): void => {
-    if (!day || loading) return
-    setSelectedPlates(new Set())
-    void load({ date: day })
+    if (day == null || loading) return
+    savePlates([])
+    setWindowEnd('')
+    setHistoryDate(day)
   }
 
   const shiftWindow = (days: number): void => {
-    setDateWindow((prev) =>
-      prev
-        ? {
-            start: shiftDay(prev.start, days),
-            end: shiftDay(prev.end, days),
-          }
-        : prev,
-    )
+    if (dateWindow) setWindowEnd(shiftDay(dateWindow.end, days))
+  }
+
+  const showLatest = (): void => {
+    changeDate('')
+    if (!historyDate) void load({ refresh: true })
   }
 
   const refresh = (): void => {
-    if (view === '多日') void loadRange(true)
+    if (view === '多日' && dateWindow) void loadRange(true)
     else {
-      void load({ refresh: true })
+      void load({ date: historyDate || undefined, refresh: true })
       if (view === '列表') void loadKline(true)
     }
   }
@@ -229,118 +229,126 @@ export function LadderPage() {
     <StockDrawerProvider>
       <StockHoverProvider>
         <section className={cn('flex min-h-0 flex-1 flex-col', PAGE_WIDTH)}>
-          <MarketSentimentTable activeDate={data?.date} />
+          <div className="max-h-[60dvh] shrink-0 overflow-y-auto">
+            <MarketSentimentTable activeDate={data?.date} />
 
-          <div className="shrink-0 border-b border-border pt-[18px] pb-3">
-            <div className="flex items-center justify-between gap-3 max-[640px]:flex-wrap">
-              <div className="flex items-center gap-1">
-                {VIEWS.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    disabled={!ENABLED[item]}
-                    title={ENABLED[item] ? undefined : '后续版本开放'}
-                    onClick={() => setView(item)}
-                    className={cn(
-                      'rounded-full px-2.5 py-1 text-[12px]',
-                      view === item
-                        ? 'bg-muted font-medium text-foreground'
-                        : ENABLED[item]
-                          ? 'text-text-2 hover:bg-hover hover:text-foreground'
-                          : 'cursor-not-allowed text-text-3 opacity-60',
-                    )}
+            <div className="shrink-0 border-b border-border pt-[18px] pb-3">
+              <div className="flex items-center justify-between gap-3 max-[640px]:flex-wrap">
+                <div className="flex items-center gap-1">
+                  {VIEWS.map((item) => (
+                    <Button variant="ghost" size="xs" aria-pressed={view === item}
+                      key={item}
+                      type="button"
+                      disabled={!ENABLED[item]}
+                      title={ENABLED[item] ? undefined : '后续版本开放'}
+                      onClick={() => setView(item)}
+                      className={cn(
+                        'rounded-full px-2.5 py-1 text-[12px]',
+                        view === item
+                          ? 'bg-muted font-medium text-foreground'
+                          : ENABLED[item]
+                            ? 'text-text-2 hover:bg-hover hover:text-foreground'
+                            : 'cursor-not-allowed text-text-3 opacity-60',
+                      )}
+                    >
+                      {item}
+                    </Button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={view === '多日' ? !dateWindow || busy : !data?.prev_date || busy}
+                    onClick={() =>
+                      view === '多日' ? shiftWindow(-7) : changeDate(data?.prev_date)
+                    }
+                    aria-label="向前"
                   >
-                    {item}
-                  </button>
-                ))}
+                    <ChevronLeft className="size-4" />
+                  </Button>
+                  <span className="flex items-center gap-1.5 text-[13px] font-medium tabular-nums">
+                    <CalendarDays className="size-3.5 text-text-3" aria-hidden="true" />
+                    {view === '多日'
+                      ? dateWindow
+                        ? `${dateWindow.start} ~ ${dateWindow.end}`
+                        : '----'
+                      : (data?.date ?? '----')}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={view === '多日' ? !dateWindow || busy : !data?.next_date || busy}
+                    onClick={() =>
+                      view === '多日' ? shiftWindow(7) : changeDate(data?.next_date)
+                    }
+                    aria-label="向后"
+                  >
+                    <ChevronRight className="size-4" />
+                  </Button>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={view === '多日' ? !dateWindow || busy : !data?.prev_date || busy}
-                  onClick={() =>
-                    view === '多日' ? shiftWindow(-7) : changeDate(data?.prev_date)
-                  }
-                  aria-label="向前"
-                >
-                  <ChevronLeft className="size-4" />
-                </Button>
-                <span className="flex items-center gap-1.5 text-[13px] font-medium tabular-nums">
-                  <CalendarDays className="size-3.5 text-text-3" aria-hidden="true" />
-                  {view === '多日'
-                    ? dateWindow
-                      ? `${dateWindow.start} ~ ${dateWindow.end}`
-                      : '----'
-                    : (data?.date ?? '----')}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={view === '多日' ? !dateWindow || busy : !data?.next_date || busy}
-                  onClick={() =>
-                    view === '多日' ? shiftWindow(7) : changeDate(data?.next_date)
-                  }
-                  aria-label="向后"
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
+              <div className="mt-2 flex items-end justify-between gap-3 max-[820px]:flex-col max-[820px]:items-start">
+                <div>
+                  <h2 className="text-lg font-semibold">连板天梯</h2>
+                  <p className="mt-0.5 text-xs text-text-3">
+                    数据来源 {data?.source ?? '断线侠'}
+                    {stats && view !== '多日'
+                      ? ` · 封板 ${stats.sealed} · 炸板 ${stats.broken} · 最高 ${stats.board_max} 板`
+                      : ''}
+                    {data && view !== '多日' ? ` · 更新于 ${fmtTime(data.updated_at)}` : ''}
+                    {view === '多日' && rangeData
+                      ? ` · ${rangeData.dates.length} 个交易日 · 最高 ${rangeData.max_height} 板`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {(historyDate || (view === '多日' && windowEnd)) && (
+                    <Button size="sm" onClick={showLatest} disabled={busy}>回到最新</Button>
+                  )}
+                  <Button variant="outline" size="sm" onClick={refresh} disabled={busy}>
+                    <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} aria-hidden="true" />
+                    {busy ? '刷新中' : '刷新'}
+                  </Button>
+                </div>
               </div>
             </div>
 
-            <div className="mt-2 flex items-end justify-between gap-3 max-[820px]:flex-col max-[820px]:items-start">
-              <div>
-                <h2 className="text-[17px] font-semibold">连板天梯</h2>
-                <p className="mt-0.5 text-xs text-text-3">
-                  数据来源 {data?.source ?? '断线侠'}
-                  {stats && view !== '多日'
-                    ? ` · 封板 ${stats.sealed} · 炸板 ${stats.broken} · 最高 ${stats.board_max} 板`
-                    : ''}
-                  {data && view !== '多日' ? ` · 更新于 ${fmtTime(data.updated_at)}` : ''}
-                  {view === '多日' && rangeData
-                    ? ` · ${rangeData.dates.length} 个交易日 · 最高 ${rangeData.max_height} 板`
-                    : ''}
-                </p>
+            {view !== '多日' && view !== '板块' && (
+              <div className="shrink-0 border-b border-border py-2.5">
+                <SortTabs
+                  sortKey={sortKey}
+                  onSortChange={setSortKey}
+                  showEliminated={showEliminated}
+                  onShowEliminatedChange={setShowEliminated}
+                />
               </div>
-              <Button variant="outline" size="sm" onClick={refresh} disabled={busy}>
-                <RefreshCw className="size-3.5" aria-hidden="true" />
-                刷新
-              </Button>
-            </div>
-          </div>
-
-          {view !== '多日' && view !== '板块' && (
-            <div className="shrink-0 border-b border-border py-2.5">
-              <SortTabs
-                sortKey={sortKey}
-                onSortChange={setSortKey}
-                showEliminated={showEliminated}
-                onShowEliminatedChange={setShowEliminated}
-              />
-            </div>
-          )}
-
-          <div className="shrink-0 py-2">
-            {plateRows.length === 0 && (loading || !data) ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Skeleton className="size-3.5 shrink-0 rounded-[3px]" />
-                {[64, 56, 48, 48, 40, 40, 40, 36, 36, 36, 32, 32, 28].map((w, i) => (
-                  <Skeleton key={i} className="h-5 rounded-sm" style={{ width: w }} />
-                ))}
-              </div>
-            ) : (
-              <PlateChips
-                rows={plateRows}
-                selected={selectedPlates}
-                onToggle={togglePlate}
-                onReset={() => setSelectedPlates(new Set())}
-              />
             )}
-          </div>
 
+            <div className="shrink-0 py-2">
+              {plateRows.length === 0 && (loading || !data) ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Skeleton className="size-3.5 shrink-0 rounded-[3px]" />
+                  {[64, 56, 48, 48, 40, 40, 40, 36, 36, 36, 32, 32, 28].map((w, i) => (
+                    <Skeleton key={i} className="h-5 rounded-sm" style={{ width: w }} />
+                  ))}
+                </div>
+              ) : (
+                <PlateChips
+                  rows={plateRows}
+                  selected={selectedPlates}
+                  onToggle={togglePlate}
+                  onReset={() => savePlates([])}
+                />
+              )}
+            </div>
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-7 [scrollbar-width:thin]">
-            {view === '多日' ? (
+            {view === '多日' && !dateWindow && error ? (
+              <EmptyState tone="danger" text={error} action={<Button onClick={refresh}>重试</Button>} />
+            ) : view === '多日' ? (
               rangeError ? (
                 <EmptyState
                   tone="danger"
@@ -363,7 +371,7 @@ export function LadderPage() {
                 text={error}
                 className="py-14"
                 action={
-                  <Button variant="outline" size="sm" onClick={() => void load({ refresh: true })}>
+                  <Button variant="outline" size="sm" onClick={() => void load({ date: historyDate || undefined, refresh: true })}>
                     重试
                   </Button>
                 }

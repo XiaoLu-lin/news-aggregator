@@ -27,6 +27,7 @@ interface Feed {
   hasMore: boolean
   loading: boolean
   loadingMore: boolean
+  failed: boolean
   moreFailed: boolean
   /** 滚到底时调用，取下一页 */
   loadMore: () => void
@@ -59,6 +60,7 @@ export function useNewsFeed({
   const [loadingMore, setLoadingMore] = useState(false)
 
   const cursorRef = useRef<string | null>(null)
+  const [failed, setFailed] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
   const active = useRef<{ mode: RequestMode } | null>(null)
 
@@ -83,6 +85,7 @@ export function useNewsFeed({
       active.current = request
       const before = mode === 'more' ? cursorRef.current : null
       if (mode !== 'refresh') {
+        if (mode === 'reload') setFailed(false)
         setMoreFailed(false)
         setLoading(mode === 'reload')
         setLoadingMore(mode === 'more')
@@ -106,10 +109,11 @@ export function useNewsFeed({
         }
         cursorRef.current = page.next
         setHasMore(page.has_more)
-        if (mode === 'reload') setItems(page.items)
+        if (mode === 'reload') setItems((prev) => mergeNews(prev, page.items, 'top'))
         else setItems((prev) => mergeNews(prev, page.items, 'end'))
       } catch {
         // 请求层负责提示错误，分页失败时保留游标供手动重试。
+        if (active.current === request && mode === 'reload') setFailed(true)
         if (active.current === request && mode === 'more') setMoreFailed(true)
       } finally {
         if (active.current === request) {
@@ -150,5 +154,5 @@ export function useNewsFeed({
     )
   }, [])
 
-  return { items, hasMore, loading, loadingMore, moreFailed, loadMore, reload, refresh, mergeTop, pushTop }
+  return { items, hasMore, loading, loadingMore, failed, moreFailed, loadMore, reload, refresh, mergeTop, pushTop }
 }

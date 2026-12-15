@@ -1,3 +1,4 @@
+import { alreadyReported } from '@/utils/request'
 import { useState } from 'react'
 import { Button, Input } from '@/components'
 import { cn } from '@/lib/utils'
@@ -41,7 +42,7 @@ export function AddSourceForm({ onAdded, notify }: Props) {
       const res = await previewRss.fetch({ url: target })
       setPreview(res.data.data ?? null)
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err))
+      if (!alreadyReported(err)) notify(err instanceof Error ? err.message : String(err))
     } finally {
       setPending(false)
     }
@@ -62,7 +63,7 @@ export function AddSourceForm({ onAdded, notify }: Props) {
       reset()
       setOpen(false)
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err))
+      if (!alreadyReported(err)) notify(err instanceof Error ? err.message : String(err))
     } finally {
       setPending(false)
     }

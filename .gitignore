@@ -31,3 +31,6 @@ data/
 
 # 前端测试覆盖率报告
 frontend/coverage/
+
+# 本地一键启动日志和进程标记
+.local-run/

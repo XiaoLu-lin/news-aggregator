@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import * as AccordionPrimitive from '@radix-ui/react-accordion'
 import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
@@ -40,20 +41,7 @@ function AccordionTrigger({
         {...props}
       >
         {children}
-        <svg
-          className="size-2.5 shrink-0 text-text-3 transition-transform duration-200 group-data-[state=open]:rotate-180"
-          viewBox="0 0 10 10"
-          aria-hidden="true"
-        >
-          <path
-            d="M2 3.8 L5 6.8 L8 3.8"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <ChevronDown className="size-3.5 shrink-0 text-text-2 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   )

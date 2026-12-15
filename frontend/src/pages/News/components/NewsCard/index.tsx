@@ -1,3 +1,4 @@
+import { ChevronDown, ExternalLink } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   Badge,
@@ -80,7 +81,7 @@ export function NewsCard({ item }: Props) {
       <CardContent>
         <p
           ref={bodyRef}
-          className={cn('text-[13.5px] leading-[1.68] text-text-2', !open && 'line-clamp-2')}
+          className={cn('text-sm leading-[1.68] text-foreground', !open && 'line-clamp-2')}
         >
           {body}
         </p>
@@ -91,14 +92,14 @@ export function NewsCard({ item }: Props) {
               // 红涨绿跌，跟国内行情软件一致
               const tone =
                 stock.change > 0
-                  ? 'text-[#d13b3b] dark:text-[#f87171]'
+                  ? 'text-destructive'
                   : stock.change < 0
-                    ? 'text-[#16a34a] dark:text-[#4ade80]'
+                    ? 'text-fall'
                     : 'text-text-3'
               return (
                 <Badge
                   key={stock.code || stock.name}
-                  className="gap-0 px-[7px] text-[11.5px] leading-[1.7]"
+                  className="gap-0 px-[7px] text-xs leading-[1.7]"
                 >
                   {stock.name}
                   <b className={cn('ml-1.5 font-medium tabular-nums', tone)}>
@@ -119,7 +120,7 @@ export function NewsCard({ item }: Props) {
           ))}
 
           {item.reading > 0 && (
-            <span className="text-[11.5px] tabular-nums text-text-3">阅 {fmtNum(item.reading)}</span>
+            <span className="text-xs tabular-nums text-text-3">阅 {fmtNum(item.reading)}</span>
           )}
 
           <span className="ml-auto inline-flex items-center gap-2.5">
@@ -133,36 +134,14 @@ export function NewsCard({ item }: Props) {
                 }}
               >
                 {open ? '收起' : '展开全文'}
-                <svg
-                  className={cn('size-2.5 transition-transform', open && 'rotate-180')}
-                  viewBox="0 0 10 10"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M2 3.8 L5 6.8 L8 3.8"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} aria-hidden="true" />
               </Button>
             )}
             {item.url && (
               <Button variant="link" size="xs" asChild onClick={(ev) => ev.stopPropagation()}>
                 <a href={item.url} target="_blank" rel="noreferrer">
                   查看原文
-                  <svg className="size-[11px]" viewBox="0 0 11 11" aria-hidden="true">
-                    <path
-                      d="M2.2 5.5 H8.2 M5.6 3 L8.4 5.5 L5.6 8"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <ExternalLink className="size-3" aria-hidden="true" />
                 </a>
               </Button>
             )}

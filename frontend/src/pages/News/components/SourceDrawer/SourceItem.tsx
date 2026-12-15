@@ -25,6 +25,7 @@ export function SourceItem({ source, busy, onToggle, onRemove }: Props) {
     isDragging,
   } = useSortable({
     id: source.key,
+    disabled: busy,
   })
 
   return (
@@ -62,13 +63,13 @@ export function SourceItem({ source, busy, onToggle, onRemove }: Props) {
         aria-hidden="true"
       />
 
-      <span className={cn('flex-1 truncate text-[13.5px]', !source.enabled && 'text-text-3')}>
+      <span className={cn('flex-1 truncate text-sm', !source.enabled && 'text-text-3')}>
         {source.name}
       </span>
 
       <span
         className={cn(
-          'shrink-0 text-[11.5px] whitespace-nowrap',
+          'shrink-0 text-xs whitespace-nowrap',
           tone.tone === 'ok' && 'text-[#15803d] dark:text-[#4ade80]',
           tone.tone === 'warn' && 'text-destructive',
           tone.tone === 'off' && 'text-text-3',

@@ -1,5 +1,6 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
-import { Badge } from '@/components'
+import { Badge, Button } from '@/components'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -31,8 +32,7 @@ export function CalendarTimeline({ events }: Props) {
         return (
           <div
             key={ev.id}
-            className={cn('group relative pb-4 last:pb-0', expandable && 'cursor-pointer')}
-            onClick={() => expandable && setOpenId((prev) => (prev === ev.id ? null : ev.id))}
+            className="relative pb-4 last:pb-0"
           >
             <span
               className={cn(
@@ -50,17 +50,21 @@ export function CalendarTimeline({ events }: Props) {
             />
 
             <div className="min-w-0">
-              <p className="text-[13.5px] leading-[1.55] text-foreground transition-colors group-hover:text-ring">
-                {ev.name}
-              </p>
+              {expandable ? (
+                <Button variant="ghost" size="none" aria-expanded={open} onClick={() => setOpenId(open ? null : ev.id)}
+                  className="w-full justify-between text-left text-sm whitespace-normal text-foreground hover:text-ring">
+                  {ev.name}
+                  <ChevronDown className={cn('size-3.5 shrink-0 transition-transform', open && 'rotate-180')} />
+                </Button>
+              ) : <p className="text-sm">{ev.name}</p>}
               <div className="mt-1.25 flex items-center gap-1.75">
                 <Badge>{ev.type}</Badge>
-                {ev.city && <span className="text-[11.5px] text-text-3">{ev.city}</span>}
+                {ev.city && <span className="text-xs text-text-3">{ev.city}</span>}
               </div>
               {ev.content && (
                 <p
                   className={cn(
-                    'mt-2 rounded-md bg-[var(--hover)] px-3 py-2.5 text-[12.5px] leading-[1.75] text-text-2',
+                    'mt-2 rounded-md bg-[var(--hover)] px-3 py-2.5 text-[13px] leading-[1.75] text-text-2',
                     !open && 'hidden',
                   )}
                 >

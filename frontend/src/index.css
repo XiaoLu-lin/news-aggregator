@@ -32,7 +32,8 @@
 
   /* 项目补充 token：原设计里的三级文字、红色底、hover 底色 */
   --text-2: var(--muted-foreground);
-  --text-3: #9aa1ac;
+  --text-3: #697280;
+  --fall: #128252;
   --danger: #d13b3b;
   --danger-soft: #fdeceb;
   --hover: #fafbfc;
@@ -64,7 +65,8 @@
   --ring: #6b9bd2;
 
   --text-2: #a8afba;
-  --text-3: #7a8290;
+  --text-3: #959eac;
+  --fall: #4ade80;
   --danger: #e05555;
   --danger-soft: #3a2020;
   --hover: #1c2027;
@@ -95,6 +97,7 @@
   /* 项目补充 token 也映射成 utility，组件里直接写 text-text-3 / bg-danger-soft / bg-hover */
   --color-text-2: var(--text-2);
   --color-text-3: var(--text-3);
+  --color-fall: var(--fall);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-hover: var(--hover);

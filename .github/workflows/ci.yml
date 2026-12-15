@@ -33,7 +33,7 @@ jobs:
         run: uv run pytest -q
 
   frontend:
-    name: 前端 · 类型检查与构建
+    name: 前端 · 测试、类型检查与构建
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -58,6 +58,9 @@ jobs:
       # .npmrc 里锁定了国内镜像源，锁文件也是按它生成的，必须保持 --frozen-lockfile
       - name: 按锁文件安装依赖
         run: pnpm install --frozen-lockfile
+
+      - name: 运行前端测试
+        run: pnpm test
 
       - name: 类型检查 + 构建
         run: pnpm build

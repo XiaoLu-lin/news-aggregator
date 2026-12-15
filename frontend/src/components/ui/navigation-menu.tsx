@@ -7,9 +7,6 @@ import { cn } from '@/lib/utils'
  *
  * Radix 的 Root 会渲染成 `<nav>`，内部结构是 nav > ul > li > a，
  * 这是导航栏该有的语义（不是 Tabs 的 tablist/tabpanel）。
- *
- * 这里只实现了本项目需要的四个部件（容器 / 列表 / 项 / 链接）；
- * Trigger、Content、Viewport 是给「带下拉的导航」用的，当前没有下拉需求。
  */
 function NavigationMenu({
   className,
@@ -83,3 +80,6 @@ function NavigationMenuLink({
 }
 
 export { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList }
+
+export const NavigationMenuTrigger = NavigationMenuPrimitive.Trigger
+export const NavigationMenuContent = NavigationMenuPrimitive.Content

@@ -23,7 +23,7 @@
 - **连板天梯**：断线侠单一数据源；单日梯队（8 列卡片 + 悬停详情 + 7 种排序）、多日矩阵（高度 × 交易日 + 晋级标记）、平铺列表（20 日走势缩略图）、板块视图（题材 × 连板高度 + 涨停数/成交额汇总 + 导出 CSV）；单日快照保留 30 天，可切换历史日期
 - **多用户隔离**：httpOnly cookie + JWT，源配置按用户隔离，快讯全局共享不重复抓取
 - **防滥用**：同账号同 IP 密码连错 3 次锁定 1 分钟；同 IP 1 小时内注册满 3 个账号即封杀，过期记录每 45 天清理
-- **明暗主题**：跟随系统偏好，可手动切换并记住选择
+- **明暗主题**：默认亮色，记住上次选择并在首屏渲染前应用
 
 ## 技术栈
 
@@ -77,6 +77,7 @@
 - **C 编译器**：韭研社源依赖 `quickjs`，它是 C 扩展、没有预编译包，安装时必须现场编译
   - macOS：`xcode-select --install`
   - Debian/Ubuntu：`apt install build-essential`
+  - Windows：如需编译请准备 Visual Studio Build Tools 的 C++ 工具链。若本机无法编译 quickjs，可使用 WSL 或 Docker。
 
   不装编译器的话 `uv sync` 会在编译 quickjs 这一步失败。
 
@@ -87,7 +88,7 @@ cp .env.example .env
 # 生成密钥填进 .env 的 NEWS_SECRET_KEY（留空会启动失败，见「配置」）
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose up -d --build
-open http://localhost:8080
+# 在浏览器访问 http://localhost:8080
 ```
 
 ### 本地开发
@@ -104,10 +105,13 @@ pnpm install
 pnpm dev          # http://localhost:5173，已配置 API/SSE 代理
 ```
 
-> **不要加 `--reload`**。SSE 长连接会让 reloader 卡在 "Waiting for connections to close"：
-> 端口还在听，但请求全部超时，`SIGTERM` 也无效，只能 `kill -9`。
+> 后端使用单 worker，避免开启自动重载。启动或重启遇到问题时，参见[本地开发排障](docs/troubleshooting.md)。
 
 首次启动会自动建表、写入 10 个内置源与 2 个预置 RSS，然后开始采集。打开前端**需要先注册一个账号**——源配置属于账号，未登录看不到快讯。
+
+### 浏览偏好
+
+同一标签页内按账号保留快讯筛选、日历展开日期、天梯视图、日期、排序、题材和市场情绪折叠状态。切换站内页面时保留快讯滚动位置，刷新整个浏览器页面后重新加载列表。市场情绪可折叠，完整历史在右侧抽屉中查看。
 
 ### 登录续期
 

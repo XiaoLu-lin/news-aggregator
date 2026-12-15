@@ -67,7 +67,7 @@ export function MiniKline({ points, className }: Props) {
     >
       {bars.map((bar, index) => {
         const rising = bar.close >= bar.open
-        const color = rising ? '#e0442e' : '#1a9c6b'
+        const color = rising ? 'var(--destructive)' : 'var(--fall)'
         const top = y(Math.max(bar.open, bar.close))
         const bottom = y(Math.min(bar.open, bar.close))
         return (

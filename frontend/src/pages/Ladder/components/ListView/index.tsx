@@ -135,7 +135,7 @@ export function ListView({
                   </Cell>
                   <Cell
                     className={
-                      (stock.zf ?? 0) >= 0 ? 'text-destructive' : 'text-[#1a9c6b]'
+                      (stock.zf ?? 0) >= 0 ? 'text-destructive' : 'text-fall'
                     }
                   >
                     {stock.zf == null

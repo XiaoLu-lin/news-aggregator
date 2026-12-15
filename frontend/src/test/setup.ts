@@ -5,5 +5,6 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   localStorage.clear()
+  sessionStorage.clear()
   document.documentElement.classList.remove('dark')
 })

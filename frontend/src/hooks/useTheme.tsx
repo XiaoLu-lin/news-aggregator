@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 
 type Theme = 'light' | 'dark'
 
@@ -11,13 +11,21 @@ const ThemeContext = createContext<ThemeValue | null>(null)
 
 /** 明暗主题。默认亮色，选择存 localStorage，根节点挂 .dark 供 Tailwind 的 dark: 识别。 */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() =>
-    localStorage.getItem('theme') === 'dark' ? 'dark' : 'light',
-  )
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      return localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
-    localStorage.setItem('theme', theme)
+    try {
+      localStorage.setItem('theme', theme)
+    } catch {
+      // 禁用存储时仍允许切换当前页面的主题。
+    }
   }, [theme])
 
   return (

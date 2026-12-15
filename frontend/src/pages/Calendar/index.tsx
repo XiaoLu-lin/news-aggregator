@@ -1,3 +1,4 @@
+import { usePreference } from '@/hooks/usePreference'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Accordion,
@@ -70,6 +71,7 @@ export function CalendarPage() {
   }, [load])
 
   const today = data?.start ?? ''
+  const [opened, setOpened] = usePreference('calendarDay', 'today')
 
   const byDate = useMemo(() => {
     const map = new Map<string, Calendar.DayItem>()
@@ -92,7 +94,7 @@ export function CalendarPage() {
         )}
       >
         <div>
-          <h2 className="text-[17px] font-semibold">财经日历</h2>
+          <h2 className="text-lg font-semibold">财经日历</h2>
           <p className="mt-0.5 text-xs text-text-3">
             数据来源 {data?.source ?? '东方财富'}
             {data ? ` · 更新于 ${fmtTime(data.updated_at)}` : ''}
@@ -118,7 +120,7 @@ export function CalendarPage() {
         ) : !data ? (
           <CalendarSkeleton />
         ) : (
-          <Accordion type="single" collapsible defaultValue={today}>
+          <Accordion type="single" collapsible value={opened === '' || dates.includes(opened) ? opened : today} onValueChange={setOpened}>
             {dates.map((date) => {
               const day = byDate.get(date)
               const isToday = date === today
@@ -126,7 +128,7 @@ export function CalendarPage() {
               return (
                 <AccordionItem key={date} value={date}>
                   <AccordionTrigger>
-                    <span className="w-[76px] shrink-0 text-[12.5px] font-medium tabular-nums text-foreground max-[640px]:w-[68px]">
+                    <span className="w-[76px] shrink-0 text-[13px] font-medium tabular-nums text-foreground max-[640px]:w-[68px]">
                       {isToday ? '今天' : `${date.slice(5)} ${weekdayOf(date)}`}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-xs text-text-2">
@@ -135,7 +137,7 @@ export function CalendarPage() {
                         : briefOf(day ?? null)}
                     </span>
                     {!isToday && count > 0 && (
-                      <span className="shrink-0 text-[11.5px] tabular-nums text-text-3">
+                      <span className="shrink-0 text-xs tabular-nums text-text-3">
                         +{count}
                       </span>
                     )}

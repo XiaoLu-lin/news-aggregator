@@ -57,7 +57,7 @@ export function ChartTooltip({
       <div className="mb-1 flex items-center justify-between gap-2 border-b border-border pb-1">
         <span className="min-w-0 truncate tabular-nums">{title}</span>
         {badge && (
-          <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-text-3">
+          <span className="shrink-0 rounded bg-muted px-1 text-[11px] text-text-3">
             {badge}
           </span>
         )}
@@ -77,7 +77,7 @@ export function ChartTooltip({
             className={cn(
               'shrink-0 tabular-nums',
               row.tone === 'up' && 'font-medium text-destructive',
-              row.tone === 'down' && 'font-medium text-[#1a9c6b]',
+              row.tone === 'down' && 'font-medium text-fall',
             )}
           >
             {row.value}
