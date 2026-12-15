@@ -261,15 +261,10 @@ export class Fetch {
     config.signal = controller.signal
     config.requestSetKey = key
 
-    const promise: RequestCacheContent<T> = (factory(config) as Promise<T>)
-      .then((res) => {
-        this.cache.delete(key)
-        return res
-      })
-      .catch((err) => {
-        this.cache.delete(key)
-        return Promise.reject(err)
-      }) as RequestCacheContent<T>
+    const promise: RequestCacheContent<T> = factory<T>(config).finally(() => {
+      // 已取消的旧请求可能晚于新请求入缓存，只能清理自己的条目。
+      if (this.cache.get(key) === promise) this.cache.delete(key)
+    })
 
     promise.cancel = (reason?: string) => controller.abort(reason)
     this.cache.set(key, promise as RequestCacheContent<unknown>)

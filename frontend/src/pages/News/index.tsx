@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, EmptyState, Skeleton, Switch } from '@/components'
 import { PAGE_WIDTH } from '@/lib/layout'
@@ -23,7 +24,7 @@ const PREFETCH_PX = 400
  * 聚合快讯页。
  *
  * 左栏：搜索 + 数据源单选 + 只看重点开关；
- * 主栏：虚拟滚动列表，SSE 推送的新条目按当前筛选条件插到顶部。
+ * 主栏：阅读历史时暂存新快讯，回到顶部再显示。
  * 连接状态与数据源入口属于本页（只描述快讯的 SSE 与采集源），不挂在顶栏。
  */
 export function NewsPage() {
@@ -49,24 +50,66 @@ export function NewsPage() {
     return () => clearTimeout(timer)
   }, [input])
 
+  /** 关掉的源不进列表；源列表还没到时先全放行，避免白屏。 */
+  const enabledKeys = useMemo(
+    () => new Set(sources.filter((s) => s.enabled).map((s) => s.key)),
+    [sources],
+  )
+
+  const [readingHistory, setReadingHistory] = useState(false)
+  const [pending, setPending] = useState<News.Item[]>([])
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+    setReadingHistory(false)
+    setPending([])
+  }, [keyword, onlyImportant, activeSource])
+
   const main = useNewsFeed({
+    readingHistory,
     keyword,
     important: onlyImportant,
     source: activeSource ?? undefined,
     pageSize: PAGE_SIZE,
   })
 
+  function queueNews(list: News.Item[]) {
+    const visibleIds = new Set(main.items.map((item) => item.id))
+    setPending((prev) => {
+      const queued = new Map(prev.map((item) => [item.id, item]))
+      for (const item of list) {
+        if (visibleIds.has(item.id) || (sources.length && !enabledKeys.has(item.source))) continue
+        queued.set(item.id, item)
+      }
+      return queued.size === prev.length ? prev : [...queued.values()]
+    })
+  }
+
+  function showLatest() {
+    scrollRef.current?.scrollTo({ top: 0 })
+    setReadingHistory(false)
+    main.mergeTop(pending)
+    setPending([])
+    void main.reload()
+  }
+
   const status = useEventStream({
     onSnapshot: (list) => {
       // snapshot 是全量快照：只在「全部源 + 不限重点」时合并，否则会污染筛选结果
       if (keyword || onlyImportant || activeSource) return
+      if (readingHistory) {
+        const newest = main.items[0]?.ctime ?? 0
+        queueNews(list.filter((item) => item.ctime >= newest))
+        return
+      }
       main.mergeTop(list)
     },
     onFlash: (item) => {
       if (keyword) return
       if (onlyImportant && !item.important) return
       if (activeSource && item.source !== activeSource) return
-      main.pushTop(item)
+      if (readingHistory) queueNews([item])
+      else main.pushTop(item)
     },
   })
 
@@ -74,10 +117,10 @@ export function NewsPage() {
   // 所以切到该源时也按半小时静默刷新一次，避免长时间停在旧数据上
   const refreshMain = main.refresh
   useEffect(() => {
-    if (activeSource !== 'jiuyan') return
+    if (readingHistory || activeSource !== 'jiuyan') return
     const timer = setInterval(() => void refreshMain(), 30 * 60_000)
     return () => clearInterval(timer)
-  }, [activeSource, refreshMain])
+  }, [activeSource, refreshMain, readingHistory])
 
   const loadSources = useCallback(async (): Promise<void> => {
     try {
@@ -98,12 +141,6 @@ export function NewsPage() {
 
   const notify = useCallback((message: string) => toast(message), [])
 
-  /** 关掉的源不进列表；源列表还没到时先全放行，避免白屏。 */
-  const enabledKeys = useMemo(
-    () => new Set(sources.filter((s) => s.enabled).map((s) => s.key)),
-    [sources],
-  )
-
   /** 筛选条里只列开着的源 */
   const enabledSources = useMemo(() => sources.filter((s) => s.enabled), [sources])
 
@@ -117,7 +154,7 @@ export function NewsPage() {
   const loadMore = main.loadMore
   useEffect(() => {
     const sentinel = sentinelRef.current
-    if (!sentinel || !main.hasMore || main.loading || main.loadingMore) return
+    if (!sentinel || !main.hasMore || main.loading || main.loadingMore || main.moreFailed) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) loadMore()
@@ -126,7 +163,7 @@ export function NewsPage() {
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [main.hasMore, main.loading, main.loadingMore, loadMore, rows.length > 0])
+  }, [main.hasMore, main.loading, main.loadingMore, main.moreFailed, loadMore, rows.length > 0])
 
   const runningCount = sources.filter((s) => s.enabled).length
 
@@ -216,6 +253,11 @@ export function NewsPage() {
           <div
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-[18px] pb-2 [scrollbar-width:thin]"
             ref={scrollRef}
+            onScroll={(event) => {
+              const away = event.currentTarget.scrollTop > 0
+              if (!away && pending.length) showLatest()
+              else if (away !== readingHistory) setReadingHistory(away)
+            }}
           >
             {main.loading && main.items.length === 0 ? (
               <NewsSkeleton />
@@ -247,6 +289,11 @@ export function NewsPage() {
                     <NewsSkeleton count={2} />
                   </div>
                 )}
+                {main.moreFailed && (
+                  <div className="flex justify-center py-4">
+                    <Button size="sm" onClick={loadMore}>重新加载更多快讯</Button>
+                  </div>
+                )}
                 {!main.hasMore && (
                   <p className="pt-4 pb-7 text-center text-xs text-text-3">
                     没有更多了 · 共 {rows.length} 条
@@ -257,6 +304,16 @@ export function NewsPage() {
           </div>
         </section>
       </main>
+
+      {pending.length > 0 && (
+        <Button
+          className="fixed right-4 bottom-6 z-30 rounded-full px-4 shadow-lg sm:right-8"
+          onClick={showLatest}
+        >
+          <ArrowUp className="size-3.5" aria-hidden="true" />
+          <span aria-live="polite">有 {pending.length} 条新快讯</span>
+        </Button>
+      )}
 
       <SourceDrawer
         open={drawerOpen}

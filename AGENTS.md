@@ -20,6 +20,9 @@ uv run pytest -q
 
 # frontend/
 pnpm install && pnpm dev    # 5173，已配 /api 与 /events 代理
+pnpm test                   # Vitest 前端回归测试
+pnpm test:watch             # 监听模式
+pnpm test:coverage          # V8 覆盖率报告（coverage/）
 pnpm build                  # tsc --noEmit && vite build，提交前必跑
 ```
 
@@ -39,6 +42,7 @@ backend/app/
                    # security/ 无 router，纯 service，由 auth 路由调用
 
 frontend/src/
+├── test/                    # 测试环境和共享数据，*.test.ts(x) 与被测模块就近放置
 ├── components/              # 只放跨页复用：EmptyState + ui/(shadcn 封装)
 ├── layouts/components/      # 布局专属（TopBar）
 ├── pages/<Page>/components/ # 页面专属，一组件一文件夹
@@ -64,6 +68,7 @@ frontend/src/
 - API 一文件一 `fetch()` 放 `api-services/modules/<域>/`，请求走 `utils/request`。
 - **类型只在 `api-services/types/` 声明一次**：分域的 `api-<域>.d.ts` 各自 `declare namespace`（Auth / Calendar / News / Lianban），公共的 `common.d.ts` 放 `GlobalResponse` / `CursorPage` / `ConnStatus`；调用方直接写 `News.Item`、`Lianban.Stock`，**不 import、不再建第二份 export 式类型**。
 - 表单格式错误内联展示；接口错误由拦截器 toast；认证失效保留真实 HTTP 401（EventSource 依赖）。
+- 快讯在顶部最多保留 800 条，截断时同步恢复游标。阅读历史时允许继续分页，新消息暂存并在右下角提示。静默刷新只合并新消息，保留分页位置。
 - 动态高度列表用普通 `<ul>` + `IntersectionObserver` 触底加载，**不要虚拟滚动**（固定 `estimateSize` 会导致重叠）。
 - hover 只改上/右/下边框，左边框留给「加红」红条。
 
@@ -94,4 +99,4 @@ frontend/src/
 
 **先问再做**：删除用户数据、改数据库结构、新增付费/外部 API、改动认证或响应契约、合并/发布分支。
 **新功能先开分支**：写新功能或做一轮较大的改造前，先从最新主干切分支（`feat/<功能名>` / `fix/<主题>`），不要在 main 上直接写；确认后再合并。修 bug 与样式微调也在分支上做。
-**每次都做**：改完跑 `pytest -q` 与 `pnpm build`；改了结构/命令同步更新本文件。
+**每次都做**：改完跑 `pytest -q`、`pnpm test` 与 `pnpm build`；改了结构/命令同步更新本文件。
