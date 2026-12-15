@@ -36,6 +36,7 @@ export interface ApiFetchConfig extends AxiosRequestConfig {
     retryFn: (config: AxiosRequestConfig) => AxiosPromise<unknown>,
     initConfig: ApiFetchConfig,
   ) => unknown
+  recoveryFor?: (url: string) => (<T>(retry: () => Promise<T>) => Promise<T>) | undefined
   /** 是否启用请求去重 */
   cacheRequest?: boolean
   /** 重复请求处理策略，默认 cancel */
@@ -261,7 +262,15 @@ export class Fetch {
     config.signal = controller.signal
     config.requestSetKey = key
 
-    const promise: RequestCacheContent<T> = factory<T>(config).finally(() => {
+    const recover = this.config.recoveryFor?.(config.url ?? '')
+    // 用原始配置重发一次，保留取消信号，避免重试被自身去重或重复序列化请求体。
+    const sendOnce = () => factory<T>(config)
+    const promise: RequestCacheContent<T> = sendOnce().catch((error: unknown) => {
+      if (recover && axios.isAxiosError(error) && error.response?.status === 401 && !controller.signal.aborted) {
+        return recover(sendOnce)
+      }
+      throw error
+    }).finally(() => {
       // 已取消的旧请求可能晚于新请求入缓存，只能清理自己的条目。
       if (this.cache.get(key) === promise) this.cache.delete(key)
     })

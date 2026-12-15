@@ -7,12 +7,14 @@
 """
 from __future__ import annotations
 
+import time
+
 from fastapi import Request
 
 from ...core.exception import UnauthorizedError
 from ...core.security import decode_access_token
 from ...infra.database import SessionLocal
-from .models import User
+from .models import LoginSession, User
 
 
 async def get_current_user(request: Request) -> User:
@@ -25,11 +27,17 @@ async def get_current_user(request: Request) -> User:
     if not token:
         raise UnauthorizedError("请先登录")
 
-    user_id = decode_access_token(token)
-    if not user_id:
+    claims = decode_access_token(token)
+    if not claims:
         raise UnauthorizedError("登录已过期，请重新登录")
 
+    user_id, session_id = claims
     async with SessionLocal() as session:
+        # 上一版已签发的 JWT 没有 sid，允许使用到原到期时间。
+        if session_id is not None:
+            login = await session.get(LoginSession, session_id)
+            if not login or login.user_id != user_id or login.expires_at <= int(time.time()):
+                raise UnauthorizedError("登录已失效，请重新登录")
         user = await session.get(User, user_id)
     if user is None:
         raise UnauthorizedError("用户不存在，请重新登录")

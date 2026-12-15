@@ -3,37 +3,18 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from ...core.config import settings
 from ...core.exception import UnauthorizedError, ok
-from ...core.security import create_access_token
 from ...infra.database import SessionLocal
 from ..ingestion.models import Source
 from ..ingestion.registry import seed_builtin
 from ..security import service as security
 from sqlalchemy import select
-from . import service
+from . import service, sessions
 from .dependencies import get_current_user
 from .models import User
 from .schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 
 router = APIRouter()
-
-
-def _set_token_cookie(response: Response, token: str) -> None:
-    """把 token 写进 httpOnly cookie。
-
-    httpOnly 让 JS 读不到，降低 XSS 窃取风险；SSE 的 EventSource 会自动带上它，
-    这是选 cookie 而不是 Authorization header 的根本原因。
-    """
-    response.set_cookie(
-        key="access_token",
-        value=token,
-        httponly=True,
-        samesite="lax",
-        secure=settings.cookie_secure,
-        max_age=settings.token_expire_hours * 3600,
-        path="/",
-    )
 
 
 @router.post("/api/auth/register")
@@ -52,8 +33,7 @@ async def register(
     # 补种只写库，必须再唤醒采集器——否则进程不重启就永远 running=[]。
     await seed_builtin(user.id)
     await request.app.state.manager.ensure_all()
-    token = create_access_token(user.id)
-    _set_token_cookie(response, token)
+    token = await sessions.issue(response, user_id=user.id)
     return ok(TokenResponse(access_token=token, username=user.username).model_dump())
 
 
@@ -92,15 +72,23 @@ async def login(
         # 同注册：补种后要唤醒采集器，不能等下次重启
         await request.app.state.manager.ensure_all()
 
-    token = create_access_token(user.id)
-    _set_token_cookie(response, token)
+    token = await sessions.issue(response, user_id=user.id)
     return ok(TokenResponse(access_token=token, username=user.username).model_dump())
 
 
+@router.post("/api/auth/refresh")
+async def refresh(request: Request, response: Response) -> dict[str, object]:
+    """刷新凭证只在 HttpOnly Cookie 中传递。"""
+    await sessions.issue(response, refresh=request.cookies.get("refresh_token"))
+    return ok(None)
+
+
 @router.post("/api/auth/logout")
-async def logout(response: Response) -> dict[str, object]:
+async def logout(request: Request, response: Response) -> dict[str, object]:
     """清除登录 cookie。不需要登录态也能调用（幂等）。"""
+    await sessions.revoke(request.cookies.get("access_token"), request.cookies.get("refresh_token"))
     response.delete_cookie("access_token", path="/")
+    response.delete_cookie("refresh_token", path=sessions.REFRESH_PATH)
     return ok(None)
 
 

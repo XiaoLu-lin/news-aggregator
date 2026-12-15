@@ -30,23 +30,24 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str) -> str:
+def create_access_token(user_id: str, session_id: str) -> str:
     """签发 JWT，subject 是用户 id。"""
     now = datetime.now(timezone.utc)
     payload: dict[str, Any] = {
         "sub": user_id,
+        "sid": session_id,
         "iat": now,
         "exp": now + timedelta(hours=settings.token_expire_hours),
     }
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
 
 
-def decode_access_token(token: str) -> str | None:
-    """解析 JWT 取出用户 id；签名不对、过期或格式错误都返回 None。"""
+def decode_access_token(token: str) -> tuple[str, str | None] | None:
+    """解析 JWT 取出用户和会话 id；签名不对、过期或格式错误都返回 None。"""
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         sub = payload.get("sub")
-        return str(sub) if sub else None
+        return (str(sub), payload.get("sid")) if sub else None
     except jwt.PyJWTError:
         return None
 
