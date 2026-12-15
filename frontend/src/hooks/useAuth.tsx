@@ -1,3 +1,5 @@
+import axios from 'axios'
+import { SESSION_EXPIRED, withSessionLock } from '@/utils/request/session'
 import {
   createContext,
   useCallback,
@@ -31,13 +33,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true
-    fetchMeApi
-      .fetch()
-      .then((res) => alive && setUser(res.data.data as Auth.UserDetail))
-      .catch(() => alive && setUser(null))
-      .finally(() => alive && setLoading(false))
+    let timer: number | undefined
+    const expire = () => {
+      setUser(null)
+      setLoading(false)
+    }
+    const restore = async () => {
+      try {
+        const res = await fetchMeApi.fetch()
+        if (!alive) return
+        setUser(res.data.data as Auth.UserDetail)
+        setLoading(false)
+      } catch (error) {
+        if (!alive) return
+        if (axios.isAxiosError(error) && error.response?.status === 401) expire()
+        else timer = window.setTimeout(restore, 5000)
+      }
+    }
+    window.addEventListener(SESSION_EXPIRED, expire)
+    void restore()
     return () => {
       alive = false
+      window.clearTimeout(timer)
+      window.removeEventListener(SESSION_EXPIRED, expire)
     }
   }, [])
 
@@ -55,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async (): Promise<void> => {
-    await logoutApi.fetch()
+    await withSessionLock(() => logoutApi.fetch())
     setUser(null)
   }, [])
 

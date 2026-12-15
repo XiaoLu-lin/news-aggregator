@@ -109,6 +109,12 @@ pnpm dev          # http://localhost:5173，已配置 API/SSE 代理
 
 首次启动会自动建表、写入 10 个内置源与 2 个预置 RSS，然后开始采集。打开前端**需要先注册一个账号**——源配置属于账号，未登录看不到快讯。
 
+### 登录续期
+
+登录后访问凭证默认有效 7 天。到期后首次访问受保护接口时，浏览器会自动续期并重试一次。每次成功续期都会重置 30 天刷新窗口，普通请求不会延长窗口。超过窗口需要重新登录。退出只影响当前会话。
+
+升级前的登录可用至原到期时间，重新登录一次后启用自动续期。
+
 ### 测试
 
 ```bash
@@ -127,7 +133,8 @@ pnpm dev          # http://localhost:5173，已配置 API/SSE 代理
 |---|---|
 | `POST /api/auth/register` | 注册即登录，下发 httpOnly cookie；同 IP 1 小时满 3 个账号后拒绝 |
 | `POST /api/auth/login` | 用户名 + 密码登录；同账号同 IP 连错 3 次后锁定 1 分钟 |
-| `POST /api/auth/logout` | 清除登录 cookie（幂等） |
+| `POST /api/auth/refresh` | 轮换当前会话的两个 HttpOnly Cookie |
+| `POST /api/auth/logout` | 撤销当前会话并清除 Cookie（幂等） |
 | `GET /api/auth/me` | 当前用户，用于刷新页面后恢复登录态 |
 | `GET /api/market-sentiment` | 市场情绪快照 |
 | `GET /api/stock/{code}/concepts` | 个股概念匹配 |
@@ -165,7 +172,8 @@ pnpm dev          # http://localhost:5173，已配置 API/SSE 代理
 | `NEWS_CORS_ORIGINS` | localhost | 允许跨域的前端来源，逗号分隔 |
 | `NEWS_SECRET_KEY` | 开发默认值 | JWT 签名密钥（HS256，≥32 字节）。**部署必须替换**，`docker compose` 里留空会直接启动失败 |
 | `NEWS_COOKIE_SECURE` | false | HTTPS 部署时设 true，cookie 只走加密连接 |
-| `NEWS_TOKEN_EXPIRE_HOURS` | 24 | 登录态有效时长 |
+| `NEWS_TOKEN_EXPIRE_HOURS` | 168 | 访问凭证有效期（小时） |
+| `NEWS_REFRESH_EXPIRE_DAYS` | 30 | 从登录或上一次成功续期算起的刷新窗口（天） |
 
 ## 已知限制
 

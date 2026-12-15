@@ -39,6 +39,7 @@ backend/app/
                    # lianban/ 另有 retention/（30 天清理），按源站返回的 date upsert 快照
                    # lianban/service 的 range/kline 是同源只读接口，按 key 做 TTL 缓存，不落表
                    # market_sentiment/ 有 scheduler（交易日 15:20 常驻协程）
+                   # auth/sessions.py 管理 login_sessions 会话签发、轮换与撤销
                    # security/ 无 router，纯 service，由 auth 路由调用
 
 frontend/src/
@@ -67,6 +68,7 @@ frontend/src/
 - 图标用 `lucide-react`；颜色走主题 token，不硬编码；文字别用三级灰（`text-text-3`）承载正文，看不清就用 `text-foreground`。
 - API 一文件一 `fetch()` 放 `api-services/modules/<域>/`，请求走 `utils/request`。
 - **类型只在 `api-services/types/` 声明一次**：分域的 `api-<域>.d.ts` 各自 `declare namespace`（Auth / Calendar / News / Lianban），公共的 `common.d.ts` 放 `GlobalResponse` / `CursorPage` / `ConnStatus`；调用方直接写 `News.Item`、`Lianban.Stock`，**不 import、不再建第二份 export 式类型**。
+- 受保护 API 的 401 由 utils/request/session.ts 协调续期，只重试一次。登录、注册、退出和刷新接口不参与续期。SSE 永久关闭时先通过 me 恢复会话。
 - 表单格式错误内联展示；接口错误由拦截器 toast；认证失效保留真实 HTTP 401（EventSource 依赖）。
 - 快讯在顶部最多保留 800 条，截断时同步恢复游标。阅读历史时允许继续分页，新消息暂存并在右下角提示。静默刷新只合并新消息，保留分页位置。
 - 动态高度列表用普通 `<ul>` + `IntersectionObserver` 触底加载，**不要虚拟滚动**（固定 `estimateSize` 会导致重叠）。

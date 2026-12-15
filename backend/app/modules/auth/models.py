@@ -25,4 +25,15 @@ class User(Base):
     )
 
 
-__all__ = ["User"]
+class LoginSession(Base):
+    """每次登录独立续期，只保存随机刷新凭证的摘要。"""
+
+    __tablename__ = "login_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    refresh_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[int] = mapped_column(index=True)
+
+
+__all__ = ["User", "LoginSession"]

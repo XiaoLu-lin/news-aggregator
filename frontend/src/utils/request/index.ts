@@ -1,5 +1,6 @@
 import axios, { type AxiosError } from 'axios'
 import { toast } from 'sonner'
+import { canRenew, recoveryFor } from './session'
 import { Fetch } from './fetch'
 
 const HTTP_UNAUTHORIZED = 401
@@ -25,6 +26,7 @@ function filterEmptyFields(obj: Record<string, unknown>): Record<string, unknown
 }
 
 export const request = new Fetch({
+  recoveryFor,
   baseURL: '',
   timeout: 30_000,
   withCredentials: true,
@@ -71,6 +73,7 @@ export const request = new Fetch({
     // 401：默认弹窗告知用户（如登录失败「用户名或密码错误」）。
     // fetchMe 静默恢复登录态时传了 showMessage:false，那种不弹——路由守卫会跳登录页。
     if (error.response?.status === HTTP_UNAUTHORIZED) {
+      if (canRenew(error.config?.url)) return Promise.reject(error)
       const showMessage = (
         error.config as { otherOptions?: { showMessage?: boolean } } | undefined
       )?.otherOptions?.showMessage
