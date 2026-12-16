@@ -32,6 +32,7 @@ from .modules.market_sentiment.router import router as market_sentiment_router
 from .modules.market_sentiment.scheduler import scheduled_loop as market_sentiment_loop
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
+from .modules.notification.feishu import FeishuNotifier
 from .modules.security.service import cleanup_loop as security_cleanup_loop
 from .modules.stock.router import router as stock_router
 
@@ -50,9 +51,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     hub = Hub()
     client = new_client()
-    manager = SourceManager(client, hub, SessionLocal)
+    notifier = FeishuNotifier(
+        settings.feishu_webhook, settings.feishu_secret, client=client
+    )
+    if notifier.enabled:
+        notifier.start()
+        logger.info("飞书群推送已启用")
+    manager = SourceManager(client, hub, SessionLocal, notifier=notifier)
     app.state.hub = hub
     app.state.manager = manager
+    app.state.notifier = notifier
 
     await manager.load()
     logger.info("采集已启动：%d 个源 -> %s", len(manager.running), ", ".join(manager.running))
@@ -85,6 +93,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             return_exceptions=True,
         )
         await manager.shutdown()
+        await notifier.stop()
         await client.aclose()
         logger.info("采集已停止")
 

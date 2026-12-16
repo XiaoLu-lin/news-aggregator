@@ -1,0 +1,214 @@
+"""飞书群机器人推送的回归测试。
+
+覆盖：签名算法、卡片组装（重要标红 / 正文截断 / 按钮链接）、
+未配置 webhook 不推送、发送失败重试、以及 ingest 只推真正新增的条目。
+不访问真实飞书接口，也不碰真实数据库。
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.infra.database import Base
+from app.infra.hub import Hub
+from app.modules.ingestion.adapters.base import RawNews
+from app.modules.ingestion.scheduler import ingest
+from app.modules.notification.feishu import (
+    MAX_CONTENT,
+    FeishuNotifier,
+    build_card,
+    build_payload,
+    sign_request,
+)
+
+WEBHOOK = "https://open.feishu.cn/open-apis/bot/v2/hook/fake-token"
+
+
+def _item(**overrides: Any) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "id": "cls:1",
+        "source": "cls",
+        "source_name": "财联社",
+        "title": "测试标题",
+        "content": "测试正文",
+        "ctime": 1700000000,
+        "important": False,
+        "tags": ["A股"],
+        "stocks": [{"name": "测试股", "code": "sh600000", "change": 3.2}],
+        "url": "https://www.cls.cn/detail/1",
+    }
+    item.update(overrides)
+    return item
+
+
+def test_sign_request_matches_known_vector() -> None:
+    """固定向量锁住签名算法：key = "timestamp\\nsecret"，对空串做 HmacSHA256 再 Base64。"""
+    assert (
+        sign_request(1599360473, "demo-secret")
+        == "3/MaVZ8JLIy4TUG+7KSFJqvUkTKd+HWY8g+56DZWq8s="
+    )
+
+
+def test_build_card_marks_important_and_links_original() -> None:
+    card = build_card(_item(important=True))
+    assert card["header"]["template"] == "red"
+    assert card["header"]["title"]["content"] == "【加红】财联社"
+    flat = json.dumps(card, ensure_ascii=False)
+    assert "测试标题" in flat
+    assert "标签：A股" in flat
+    assert "测试股" in flat and "+3.20%" in flat
+    assert "查看原文" in flat and "https://www.cls.cn/detail/1" in flat
+    # 北京时间 06:13
+    assert "06:13" in flat
+
+
+def test_build_card_truncates_long_content() -> None:
+    card = build_card(_item(content="长" * (MAX_CONTENT + 200)))
+    body = [e for e in card["elements"] if e.get("tag") == "div"][1]
+    text = body["text"]["content"]
+    assert len(text) == MAX_CONTENT + 1
+    assert text.endswith("…")
+
+
+def test_build_card_omits_button_for_unsafe_url() -> None:
+    card = build_card(_item(url="javascript:alert(1)"))
+    tags = [e.get("tag") for e in card["elements"]]
+    assert "action" not in tags
+
+
+def test_build_payload_adds_signature_only_with_secret() -> None:
+    plain = build_payload(_item())
+    assert plain["msg_type"] == "interactive"
+    assert "sign" not in plain and "timestamp" not in plain
+
+    signed = build_payload(_item(), "sec")
+    assert signed["sign"] == sign_request(int(signed["timestamp"]), "sec")
+
+
+def test_publish_noop_when_webhook_empty() -> None:
+    async def scenario() -> None:
+        async with httpx.AsyncClient() as client:
+            notifier = FeishuNotifier("", client=client)
+            assert not notifier.enabled
+            notifier.publish([_item()])
+            assert notifier.pending == 0
+
+    asyncio.run(scenario())
+
+
+def test_worker_sends_card_with_signature() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"code": 0, "msg": "success"})
+
+    async def scenario() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ) as client:
+            notifier = FeishuNotifier(
+                WEBHOOK, "secret-x", client=client, min_interval=0, retry_delay=0
+            )
+            notifier.start()
+            notifier.publish([_item()])
+            for _ in range(100):
+                if seen:
+                    break
+                await asyncio.sleep(0.01)
+            await notifier.stop()
+
+    asyncio.run(scenario())
+    assert len(seen) == 1
+    body = seen[0]
+    assert body["msg_type"] == "interactive"
+    assert body["sign"] == sign_request(int(body["timestamp"]), "secret-x")
+    assert body["card"]["header"]["title"]["content"] == "财联社"
+
+
+def test_worker_retries_then_succeeds() -> None:
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(200, json={"code": 11232, "msg": "rate limited"})
+        return httpx.Response(200, json={"code": 0, "msg": "success"})
+
+    async def scenario() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ) as client:
+            notifier = FeishuNotifier(
+                WEBHOOK, client=client, min_interval=0, retry_delay=0, retries=3
+            )
+            ok = await notifier._deliver(_item())
+            assert ok is True
+
+    asyncio.run(scenario())
+    assert len(calls) == 2
+
+
+def test_worker_gives_up_after_retries() -> None:
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json={"code": 19021, "msg": "sign match fail"})
+
+    async def scenario() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ) as client:
+            notifier = FeishuNotifier(
+                WEBHOOK, client=client, min_interval=0, retry_delay=0, retries=3
+            )
+            ok = await notifier._deliver(_item())
+            assert ok is False
+
+    asyncio.run(scenario())
+    assert len(calls) == 3
+
+
+def test_ingest_publishes_only_new_items() -> None:
+    pushed: list[dict[str, Any]] = []
+
+    class Recorder:
+        def publish(self, items: list[dict[str, Any]]) -> None:
+            pushed.extend(items)
+
+    async def scenario() -> None:
+        with tempfile.TemporaryDirectory() as td:
+            engine = create_async_engine(
+                f"sqlite+aiosqlite:///{Path(td) / 'n.db'}"
+            )
+            factory = async_sessionmaker(
+                engine, class_=AsyncSession, expire_on_commit=False
+            )
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            source = SimpleNamespace(key="cls", name="财联社")
+            hub = Hub()
+            raws = [
+                RawNews(raw_id="1", title="a", content="aa", ctime=1700000000),
+                RawNews(raw_id="2", title="b", content="bb", ctime=1700000001),
+            ]
+            assert await ingest(factory, hub, source, raws, Recorder()) == 2
+            assert len(pushed) == 2
+
+            pushed.clear()
+            raws2 = raws + [
+                RawNews(raw_id="3", title="c", content="cc", ctime=1700000002)
+            ]
+            assert await ingest(factory, hub, source, raws2, Recorder()) == 1
+            assert [item["id"] for item in pushed] == ["cls:3"]
+            await engine.dispose()
+
+    asyncio.run(scenario())

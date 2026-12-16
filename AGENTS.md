@@ -65,6 +65,7 @@ pnpm build
 | `modules/calendar/` | 按需查询财经日历，独立缓存 |
 | `modules/lianban/` | 按交易日保存单日快照，`retention.py` 清理历史，区间和 K 线只读缓存 |
 | `modules/market_sentiment/` | 交易日定时采集和市场情绪快照 |
+| `modules/notification/` | 飞书群机器人推送：新快讯出站投递、卡片组装、限流与重试 |
 | `modules/stock/` | 服务端聚合个股详情、行情、概念、新闻等数据，按查询键缓存 |
 | `modules/health/` | 服务健康检查，只返回运维所需信息 |
 

@@ -39,10 +39,12 @@ class SourceManager:
         client: httpx.AsyncClient,
         hub: Any,
         session_factory: async_sessionmaker,
+        notifier: Any = None,
     ) -> None:
         self.client = client
         self.hub = hub
         self.sessions = session_factory
+        self.notifier = notifier
         self.tasks: dict[str, asyncio.Task[None]] = {}
         self.sources: dict[str, BaseSource] = {}
         self._lock = asyncio.Lock()
@@ -78,7 +80,7 @@ class SourceManager:
             return
         self.sources[key] = source
         self.tasks[key] = asyncio.create_task(
-            run_source(source, self.client, self.hub, self.sessions),
+            run_source(source, self.client, self.hub, self.sessions, self.notifier),
             name=f"src-{key}",
         )
         logger.info("[%s] 采集已启动，间隔 %.0fs", row.name, source.interval)

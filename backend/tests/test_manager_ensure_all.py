@@ -42,7 +42,9 @@ def test_ensure_all_starts_only_missing_sources(monkeypatch: Any) -> None:
     """补种后只启新源；重复调用不会 cancel 或重起已经在跑的源。"""
     started: list[str] = []
 
-    async def fake_run_source(source: Any, client: Any, hub: Any, factory: Any) -> None:
+    async def fake_run_source(
+        source: Any, client: Any, hub: Any, factory: Any, notifier: Any = None
+    ) -> None:
         started.append(source.key)
         await asyncio.sleep(0)  # 立即结束，task 仍留在 manager.tasks 里
 

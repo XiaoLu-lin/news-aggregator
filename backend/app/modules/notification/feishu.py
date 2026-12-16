@@ -1,0 +1,331 @@
+"""飞书群机器人推送。
+
+新快讯入库后，由独立协程经群自定义机器人 webhook 发到飞书群。
+只做出站 POST（不需要公网回调）；发送失败重试、限速都在这里做，
+任何异常都不向上抛，避免拖垮采集循环。
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import hmac
+import logging
+import time
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+#: 北京时间固定 UTC+8（无夏令时），不依赖系统 tzdata
+SHANGHAI = timezone(timedelta(hours=8))
+
+#: 卡片正文截断长度，保证整个请求体远小于飞书 20KB 上限
+MAX_CONTENT = 800
+
+#: 两次发送的最小间隔（秒）。飞书限 5 次/秒，留余量按 4 次/秒收敛
+MIN_INTERVAL = 0.25
+#: 每分钟发送上限。飞书限 100 次/分钟，留出重试余量
+MAX_PER_MINUTE = 90
+
+
+def sign_request(timestamp: int, secret: str) -> str:
+    """按飞书自定义机器人规则计算签名。
+
+    ``timestamp + "\\n" + secret`` 作为 HmacSHA256 的 key，对空串求摘要后 Base64。
+
+    Args:
+        timestamp: 秒级时间戳，距当前时间不能超过 1 小时。
+        secret: 机器人「签名校验」里复制的密钥。
+
+    Returns:
+        Base64 编码的签名字符串。
+    """
+    key = f"{timestamp}\n{secret}".encode()
+    digest = hmac.new(key, b"", hashlib.sha256).digest()
+    return base64.b64encode(digest).decode()
+
+
+def _format_time(ctime: Any) -> str:
+    """unix 秒转北京时间 HH:MM，非法值返回空串。"""
+    try:
+        return datetime.fromtimestamp(int(ctime), SHANGHAI).strftime("%H:%M")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
+def _stocks_line(stocks: Any) -> str:
+    """关联个股，红涨绿跌。"""
+    if not isinstance(stocks, list):
+        return ""
+    parts: list[str] = []
+    for stock in stocks:
+        if not isinstance(stock, dict):
+            continue
+        name = str(stock.get("name") or "").strip()
+        if not name:
+            continue
+        try:
+            change = float(stock.get("change"))
+        except (TypeError, ValueError):
+            parts.append(name)
+            continue
+        color = "red" if change > 0 else "green" if change < 0 else "grey"
+        parts.append(f"{name} <font color='{color}'>{change:+.2f}%</font>")
+    return " · ".join(parts)
+
+
+def build_card(item: dict[str, Any]) -> dict[str, Any]:
+    """把一条快讯组装成飞书交互卡片（不含 msg_type 外层）。
+
+    Args:
+        item: 快讯字典（news.serializers.to_dict 的形状）。
+
+    Returns:
+        飞书卡片 JSON 对象。
+    """
+    important = bool(item.get("important"))
+    source_name = str(item.get("source_name") or "").strip()
+    title = str(item.get("title") or "").strip()
+    content = str(item.get("content") or "").strip()
+    if len(content) > MAX_CONTENT:
+        content = content[:MAX_CONTENT].rstrip() + "…"
+
+    elements: list[dict[str, Any]] = []
+    if title:
+        elements.append(
+            {"tag": "div", "text": {"tag": "lark_md", "content": f"**{title}**"}}
+        )
+    if content:
+        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": content}})
+
+    raw_tags = item.get("tags")
+    tags = [str(tag) for tag in raw_tags if tag] if isinstance(raw_tags, list) else []
+    if tags:
+        elements.append(
+            {
+                "tag": "div",
+                "text": {"tag": "lark_md", "content": "标签：" + " · ".join(tags)},
+            }
+        )
+
+    stocks = _stocks_line(item.get("stocks"))
+    if stocks:
+        elements.append(
+            {
+                "tag": "div",
+                "text": {"tag": "lark_md", "content": "关联：" + stocks},
+            }
+        )
+
+    stamp = " · ".join(p for p in (source_name, _format_time(item.get("ctime"))) if p)
+    if stamp:
+        elements.append(
+            {
+                "tag": "note",
+                "elements": [{"tag": "plain_text", "content": stamp}],
+            }
+        )
+
+    url = str(item.get("url") or "").strip()
+    if url.startswith(("http://", "https://")):
+        elements.append(
+            {
+                "tag": "action",
+                "actions": [
+                    {
+                        "tag": "button",
+                        "text": {"tag": "plain_text", "content": "查看原文"},
+                        "type": "default",
+                        "url": url,
+                    }
+                ],
+            }
+        )
+
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "template": "red" if important else "blue",
+            "title": {
+                "tag": "plain_text",
+                "content": ("【加红】" if important else "") + (source_name or "快讯"),
+            },
+        },
+        "elements": elements,
+    }
+
+
+def build_payload(item: dict[str, Any], secret: str = "") -> dict[str, Any]:
+    """组装 webhook 请求体，配置了密钥时附上当前时间戳与签名。"""
+    payload: dict[str, Any] = {"msg_type": "interactive", "card": build_card(item)}
+    if secret:
+        timestamp = int(time.time())
+        payload["timestamp"] = str(timestamp)
+        payload["sign"] = sign_request(timestamp, secret)
+    return payload
+
+
+class FeishuNotifier:
+    """新快讯的飞书群推送器。
+
+    采集侧调用 ``publish()`` 只是入队；发送由独立协程 ``run()`` 串行完成，
+    所以飞书慢或不可用都不会阻塞采集。
+    """
+
+    def __init__(
+        self,
+        webhook: str,
+        secret: str = "",
+        *,
+        client: httpx.AsyncClient,
+        queue_size: int = 500,
+        min_interval: float = MIN_INTERVAL,
+        max_per_minute: int = MAX_PER_MINUTE,
+        retries: int = 3,
+        retry_delay: float = 1.0,
+    ) -> None:
+        """初始化。
+
+        Args:
+            webhook: 群自定义机器人 webhook 地址；空串表示不推送。
+            secret: 签名校验密钥；机器人未开启签名校验时留空。
+            client: 共享的异步 HTTP 客户端（由应用 lifespan 创建和关闭）。
+            queue_size: 待发队列容量，满了丢最旧一条并记日志。
+            min_interval: 两次发送的最小间隔（秒）。
+            max_per_minute: 任意 60 秒窗口内的发送上限。
+            retries: 单条最多尝试次数（含首次）。
+            retry_delay: 重试退避基数（秒），第 n 次失败后等 retry_delay * n。
+        """
+        self.webhook = webhook.strip()
+        self.secret = secret.strip()
+        self.client = client
+        self.min_interval = min_interval
+        self.max_per_minute = max_per_minute
+        self.retries = max(1, retries)
+        self.retry_delay = retry_delay
+        self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=queue_size)
+        self._task: asyncio.Task[None] | None = None
+        self._last_sent: float | None = None
+        self._window: deque[float] = deque()
+        self._dropped = 0
+
+    @property
+    def enabled(self) -> bool:
+        """是否配置了 webhook。"""
+        return bool(self.webhook)
+
+    @property
+    def pending(self) -> int:
+        """队列里尚未发送的条数。"""
+        return self.queue.qsize()
+
+    def publish(self, items: list[dict[str, Any]]) -> None:
+        """把一批新快讯放入发送队列（非阻塞，满了丢最旧）。
+
+        Args:
+            items: 本次真正新增的快讯字典列表。
+        """
+        if not self.enabled:
+            return
+        for item in items:
+            try:
+                self.queue.put_nowait(item)
+            except asyncio.QueueFull:
+                self._dropped += 1
+                try:
+                    self.queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+                try:
+                    self.queue.put_nowait(item)
+                except asyncio.QueueFull:
+                    self._dropped += 1
+        if self._dropped:
+            logger.warning("飞书推送队列已满，丢弃 %d 条积压消息", self._dropped)
+            self._dropped = 0
+
+    def start(self) -> None:
+        """启动后台发送协程；未配置 webhook 或已启动时不做任何事。"""
+        if not self.enabled or self._task is not None:
+            return
+        self._task = asyncio.create_task(self.run(), name="feishu-push")
+
+    async def stop(self) -> None:
+        """停止后台发送协程。"""
+        task = self._task
+        self._task = None
+        if task is None:
+            return
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        backlog = self.queue.qsize()
+        if backlog:
+            logger.info("飞书推送已停止，队列中 %d 条未发送", backlog)
+
+    async def run(self) -> None:
+        """串行消费队列，直到被取消。"""
+        while True:
+            item = await self.queue.get()
+            try:
+                await self._deliver(item)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - 推送异常不能拖垮后台任务
+                logger.exception("飞书推送异常 id=%s", item.get("id"))
+
+    async def _throttle(self) -> None:
+        """按最小间隔与每分钟上限收敛发送节奏。"""
+        now = time.monotonic()
+        if self._last_sent is not None and self.min_interval > 0:
+            wait = self.min_interval - (now - self._last_sent)
+            if wait > 0:
+                await asyncio.sleep(wait)
+                now = time.monotonic()
+
+        while self._window and now - self._window[0] >= 60.0:
+            self._window.popleft()
+        if len(self._window) >= self.max_per_minute:
+            wait = 60.0 - (now - self._window[0]) + 0.01
+            await asyncio.sleep(max(wait, 0))
+            now = time.monotonic()
+            while self._window and now - self._window[0] >= 60.0:
+                self._window.popleft()
+
+        self._last_sent = now
+        self._window.append(now)
+
+    async def _deliver(self, item: dict[str, Any]) -> bool:
+        """发送单条快讯，失败按次数重试。"""
+        error = ""
+        for attempt in range(1, self.retries + 1):
+            await self._throttle()
+            try:
+                resp = await self.client.post(
+                    self.webhook, json=build_payload(item, self.secret)
+                )
+                resp.raise_for_status()
+                body = resp.json()
+                if body.get("code") == 0:
+                    return True
+                error = f"code={body.get('code')} msg={body.get('msg')}"
+            except (httpx.HTTPError, ValueError) as exc:
+                error = f"{type(exc).__name__}: {exc}"
+            if attempt < self.retries:
+                await asyncio.sleep(self.retry_delay * attempt)
+        logger.warning(
+            "飞书推送失败（已尝试 %d 次）id=%s：%s",
+            self.retries,
+            item.get("id"),
+            error,
+        )
+        return False
+
+
+__all__ = ["FeishuNotifier", "build_card", "build_payload", "sign_request"]
