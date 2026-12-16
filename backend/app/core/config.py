@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         feishu_secret: 飞书机器人签名校验密钥，未开启签名校验时留空。
         feishu_sources: 允许推送的源键，逗号分隔；留空表示不限源。
         feishu_only_important: 是否只推送加红（important）条目。
+        hithink_api_key: 同花顺金融数据 API Key，空串表示市场情绪抓取不可用。
     """
 
     model_config = SettingsConfigDict(env_prefix="NEWS_", env_file=".env", extra="ignore")
@@ -45,6 +46,8 @@ class Settings(BaseSettings):
     # 只推东方财富、财联社、金十数据三个源的加红条目
     feishu_sources: str = "eastmoney,cls,jin10"
     feishu_only_important: bool = True
+    # 同花顺金融数据 REST API（市场情绪数据源）；Key 由用户账号签发，勿提交明文
+    hithink_api_key: str = ""
 
 
 settings = Settings()

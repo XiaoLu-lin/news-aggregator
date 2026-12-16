@@ -26,20 +26,21 @@ def test_is_trading_day_weekend_short_circuits():
         asyncio.run(client.aclose())
 
 
-def test_is_trading_day_by_pool_response():
-    """交易日：涨停池返回 data；节假日：data=null。"""
-    def make_handler(payload):
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, json=payload)
-        return handler
+def test_is_trading_day_by_calendar(monkeypatch: pytest.MonkeyPatch):
+    """交易日：同花顺交易日历含当天；节假日：日历无当天。"""
+    async def fake_get(client, url, params):
+        day = params["start_date"]
+        return {"item": [{"date": day}]} if day == "20261210" else {"item": []}
 
-    for payload, expected in [({"data": {"pool": [], "tc": 0}}, True), ({"data": None}, False)]:
-        client = httpx.AsyncClient(transport=httpx.MockTransport(make_handler(payload)))
-        try:
-            # 2026-12-10 是周四
-            assert asyncio.run(is_trading_day(client, date(2026, 12, 10))) is expected
-        finally:
-            asyncio.run(client.aclose())
+    from app.modules.market_sentiment import service
+    monkeypatch.setattr(service, "_get", fake_get)
+
+    # 2026-12-10 是周四
+    assert asyncio.run(is_trading_day(None, date(2026, 12, 10))) is True
+    # 2026-12-12 是周六，短路不发请求
+    assert asyncio.run(is_trading_day(None, date(2026, 12, 12))) is False
+    # 2026-12-11 周五，日历无该日 -> 非交易日
+    assert asyncio.run(is_trading_day(None, date(2026, 12, 11))) is False
 
 
 def test_run_once_skips_non_trading_day(monkeypatch: pytest.MonkeyPatch):
