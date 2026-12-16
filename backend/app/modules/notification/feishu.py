@@ -187,6 +187,8 @@ class FeishuNotifier:
         max_per_minute: int = MAX_PER_MINUTE,
         retries: int = 3,
         retry_delay: float = 1.0,
+        sources: set[str] | None = None,
+        only_important: bool = False,
     ) -> None:
         """初始化。
 
@@ -199,6 +201,8 @@ class FeishuNotifier:
             max_per_minute: 任意 60 秒窗口内的发送上限。
             retries: 单条最多尝试次数（含首次）。
             retry_delay: 重试退避基数（秒），第 n 次失败后等 retry_delay * n。
+            sources: 只推送这些源键的条目；None 表示不限源。
+            only_important: 只推送加红（important）条目。
         """
         self.webhook = webhook.strip()
         self.secret = secret.strip()
@@ -207,6 +211,8 @@ class FeishuNotifier:
         self.max_per_minute = max_per_minute
         self.retries = max(1, retries)
         self.retry_delay = retry_delay
+        self.sources = sources
+        self.only_important = only_important
         self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=queue_size)
         self._task: asyncio.Task[None] | None = None
         self._last_sent: float | None = None
@@ -223,15 +229,25 @@ class FeishuNotifier:
         """队列里尚未发送的条数。"""
         return self.queue.qsize()
 
+    def _accepts(self, item: dict[str, Any]) -> bool:
+        """判断一条快讯是否满足推送条件（源范围 + 加红）。"""
+        if self.only_important and not item.get("important"):
+            return False
+        if self.sources is not None and str(item.get("source") or "") not in self.sources:
+            return False
+        return True
+
     def publish(self, items: list[dict[str, Any]]) -> None:
-        """把一批新快讯放入发送队列（非阻塞，满了丢最旧）。
+        """把一批新快讯按条件过滤后放入发送队列（非阻塞，满了丢最旧）。
 
         Args:
-            items: 本次真正新增的快讯字典列表。
+            items: 本批真正新增的快讯字典列表。
         """
         if not self.enabled:
             return
         for item in items:
+            if not self._accepts(item):
+                continue
             try:
                 self.queue.put_nowait(item)
             except asyncio.QueueFull:
