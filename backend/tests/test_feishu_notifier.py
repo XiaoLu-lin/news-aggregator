@@ -141,9 +141,7 @@ def test_publish_filters_by_source_and_important() -> None:
                     "cls",
                     "jin10",
                     "ths",
-                    "jiuyan",
                     "wscn",
-                    "gelonghui",
                 },
                 only_important=True,
                 all_sources={"cls"},
@@ -157,11 +155,11 @@ def test_publish_filters_by_source_and_important() -> None:
                     _item(id="jin10:1", source="jin10", important=True),
                     _item(id="ths:1", source="ths", important=True),
                     _item(id="ths:2", source="ths", important=False),
-                    _item(id="jiuyan:1", source="jiuyan", important=False),
-                    _item(id="wscn:1", source="wscn", important=True),
-                    _item(id="wscn:2", source="wscn", important=False),
+                    _item(id="jiuyan:1", source="jiuyan", important=True),
                     _item(id="gelonghui:1", source="gelonghui", important=True),
                     _item(id="gelonghui:2", source="gelonghui", important=False),
+                    _item(id="wscn:1", source="wscn", important=True),
+                    _item(id="wscn:2", source="wscn", important=False),
                     _item(id="sina:1", source="sina", important=True),
                     _item(id="rss:1", source="rss:abc", important=True),
                 ]
@@ -176,7 +174,6 @@ def test_publish_filters_by_source_and_important() -> None:
                 "jin10:1",
                 "ths:1",
                 "wscn:1",
-                "gelonghui:1",
             ]
 
     asyncio.run(scenario())

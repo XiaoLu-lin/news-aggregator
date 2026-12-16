@@ -16,7 +16,7 @@ services:
       NEWS_COOKIE_SECURE: ${NEWS_COOKIE_SECURE:-false}
       NEWS_FEISHU_WEBHOOK: ${NEWS_FEISHU_WEBHOOK:-}
       NEWS_FEISHU_SECRET: ${NEWS_FEISHU_SECRET:-}
-      NEWS_FEISHU_SOURCES: ${NEWS_FEISHU_SOURCES:-eastmoney,cls,jin10,ths,jiuyan,wscn,gelonghui}
+      NEWS_FEISHU_SOURCES: ${NEWS_FEISHU_SOURCES:-eastmoney,cls,jin10,ths,wscn}
       NEWS_FEISHU_ONLY_IMPORTANT: ${NEWS_FEISHU_ONLY_IMPORTANT:-true}
       NEWS_FEISHU_ALL_SOURCES: ${NEWS_FEISHU_ALL_SOURCES:-cls}
       # 同花顺金融数据 API Key（市场情绪数据源）；留空则抓取跳过、不崩服务
