@@ -18,6 +18,10 @@ class Settings(BaseSettings):
         secret_key: JWT 签名密钥，生产环境务必用 NEWS_SECRET_KEY 覆盖。
         token_expire_hours: 访问凭证有效时长（小时）。
         refresh_expire_days: 每次续期后可再次刷新的天数。
+        feishu_webhook: 飞书群自定义机器人 webhook 地址，空串表示不推送。
+        feishu_secret: 飞书机器人签名校验密钥，未开启签名校验时留空。
+        feishu_sources: 允许推送的源键，逗号分隔；留空表示不限源。
+        feishu_only_important: 是否只推送加红（important）条目。
     """
 
     model_config = SettingsConfigDict(env_prefix="NEWS_", env_file=".env", extra="ignore")
@@ -35,6 +39,12 @@ class Settings(BaseSettings):
     refresh_expire_days: int = 30
     # 本地开发走 HTTP；部署到 HTTPS 后用 NEWS_COOKIE_SECURE=true 打开
     cookie_secure: bool = False
+    # 飞书群机器人推送：webhook 留空即关闭；地址内含凭证，勿提交到仓库
+    feishu_webhook: str = ""
+    feishu_secret: str = ""
+    # 只推东方财富、财联社、金十数据三个源的加红条目
+    feishu_sources: str = "eastmoney,cls,jin10"
+    feishu_only_important: bool = True
 
 
 settings = Settings()

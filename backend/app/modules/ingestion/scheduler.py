@@ -67,6 +67,7 @@ async def ingest(
     hub: Hub,
     source: BaseSource,
     raws: list[RawNews],
+    notifier: Any = None,
 ) -> int:
     """把一批原始条目幂等写入数据库，并广播新增项。
 
@@ -78,6 +79,8 @@ async def ingest(
         hub: 广播中心。
         source: 来源适配器。
         raws: 适配器输出的条目。
+        notifier: 站外推送器（如飞书群机器人），只需实现非阻塞的 publish()。
+            可选，不传则只做站内广播。
 
     Returns:
         本次真正新增的条数。
@@ -129,6 +132,8 @@ async def ingest(
     ]
     for payload in pending:
         hub.broadcast(payload)
+    if pending and notifier is not None:
+        notifier.publish(pending)
     return len(pending)
 
 
@@ -198,6 +203,7 @@ async def run_source(
     client: httpx.AsyncClient,
     hub: Hub,
     session_factory: async_sessionmaker,
+    notifier: Any = None,
 ) -> None:
     """单个源的采集循环（永不退出，异常转退避）。
 
@@ -206,6 +212,7 @@ async def run_source(
         client: 共享 HTTP 客户端。
         hub: 广播中心。
         session_factory: 会话工厂。
+        notifier: 站外推送器，透传给 ingest()。
     """
     backoff = source.interval
     idle_rounds = 0
@@ -215,7 +222,7 @@ async def run_source(
         error: str | None = None
         try:
             raws = await source.fetch(client)
-            added = await ingest(session_factory, hub, source, raws)
+            added = await ingest(session_factory, hub, source, raws, notifier)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - 单源失败不能拖垮整体
