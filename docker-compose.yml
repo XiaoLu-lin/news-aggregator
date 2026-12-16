@@ -18,6 +18,8 @@ services:
       NEWS_FEISHU_SECRET: ${NEWS_FEISHU_SECRET:-}
       NEWS_FEISHU_SOURCES: ${NEWS_FEISHU_SOURCES:-eastmoney,cls,jin10}
       NEWS_FEISHU_ONLY_IMPORTANT: ${NEWS_FEISHU_ONLY_IMPORTANT:-true}
+      # 同花顺金融数据 API Key（市场情绪数据源）；留空则抓取跳过、不崩服务
+      NEWS_HITHINK_API_KEY: ${NEWS_HITHINK_API_KEY:-}
     volumes:
       - ./data:/app/data
     restart: unless-stopped
