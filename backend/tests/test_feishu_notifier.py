@@ -58,17 +58,19 @@ def test_sign_request_matches_known_vector() -> None:
 
 def test_build_card_marks_important_and_links_original() -> None:
     card = build_card(_item(important=True))
+    assert card["schema"] == "2.0"
     assert card["header"]["template"] == "red"
-    # 标题用新闻标题，不再带“加红”字样
+    # 标题用新闻标题，副标题放来源与北京时间，不再带“加红”字样
     assert card["header"]["title"]["content"] == "测试标题"
+    assert card["header"]["subtitle"]["content"] == "财联社 · 06:13"
     flat = json.dumps(card, ensure_ascii=False)
     assert "加红" not in flat
+    assert "标签" not in flat
     assert "测试正文" in flat
-    assert "标签：A股" in flat
     assert "测试股" in flat and "+3.20%" in flat
     assert "查看原文" in flat and "https://www.cls.cn/detail/1" in flat
-    # 来源与北京时间（财联社 06:13）在底部 note
-    assert "财联社 · 06:13" in flat
+    button = [e for e in card["body"]["elements"] if e.get("tag") == "button"][0]
+    assert button["behaviors"][0]["type"] == "open_url"
 
 
 def test_build_card_extracts_headline_and_strips_duplicate_prefix() -> None:
@@ -83,7 +85,8 @@ def test_build_card_extracts_headline_and_strips_duplicate_prefix() -> None:
         )
     )
     assert card["header"]["title"]["content"] == "英国通胀及PMI低于预期"
-    body = [e for e in card["elements"] if e.get("tag") == "div"][0]["text"]["content"]
+    assert card["header"]["subtitle"]["content"] == "金十数据 · 06:13"
+    body = card["body"]["elements"][0]["content"]
     assert body.startswith("金十数据12月16日讯")
     assert "【" not in body
 
@@ -96,16 +99,15 @@ def test_build_card_truncates_headline() -> None:
 
 def test_build_card_truncates_long_content() -> None:
     card = build_card(_item(content="长" * (MAX_CONTENT + 200)))
-    body = [e for e in card["elements"] if e.get("tag") == "div"][0]
-    text = body["text"]["content"]
+    text = card["body"]["elements"][0]["content"]
     assert len(text) == MAX_CONTENT + 1
     assert text.endswith("…")
 
 
 def test_build_card_omits_button_for_unsafe_url() -> None:
     card = build_card(_item(url="javascript:alert(1)"))
-    tags = [e.get("tag") for e in card["elements"]]
-    assert "action" not in tags
+    tags = [e.get("tag") for e in card["body"]["elements"]]
+    assert "button" not in tags
 
 
 def test_build_payload_adds_signature_only_with_secret() -> None:
