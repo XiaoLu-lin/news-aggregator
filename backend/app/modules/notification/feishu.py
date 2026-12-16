@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 #: 北京时间固定 UTC+8（无夏令时），不依赖系统 tzdata
 SHANGHAI = timezone(timedelta(hours=8))
 
-#: 卡片正文截断长度，保证整个请求体远小于飞书 20KB 上限
-MAX_CONTENT = 800
+#: 卡片摘要截断长度，保证整个请求体远小于飞书 20KB 上限
+MAX_CONTENT = 240
 #: 卡片标题截断长度，避免长标题把卡片头撑爆
 MAX_HEADLINE = 40
 
@@ -77,7 +77,7 @@ def _stocks_line(stocks: Any) -> str:
             continue
         color = "red" if change > 0 else "green" if change < 0 else "grey"
         parts.append(f"{name} <font color='{color}'>{change:+.2f}%</font>")
-    return " · ".join(parts)
+    return "　".join(parts)
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -113,17 +113,18 @@ def _strip_heading(content: str, headings: list[str]) -> str:
 
 
 def build_card(item: dict[str, Any]) -> dict[str, Any]:
-    """把一条快讯组装成飞书交互卡片（不含 msg_type 外层）。
+    """把一条快讯组装成卡片 JSON 2.0（不含 msg_type 外层）。
 
-    标题放卡片头（新闻标题优先，空标题从正文【】或首行兜底提取），
-    正文去掉重复的【标题】前缀后放卡片主体；重要条目用红色卡片头区分，
-    但不再写“加红”字样。
+    卡片头：新闻标题（空标题从正文【】或首行兜底提取，截 40 字）+
+            副标题「来源 · 北京时间」；重要条目用红色卡片头区分。
+    卡片体：约 240 字摘要（去掉与标题重复的【标题】前缀）、关联个股
+            （红涨绿跌）、「查看原文」跳转按钮；不再单独展示标签行。
 
     Args:
         item: 快讯字典（news.serializers.to_dict 的形状）。
 
     Returns:
-        飞书卡片 JSON 对象。
+        飞书卡片 JSON 2.0 对象。
     """
     important = bool(item.get("important"))
     source_name = str(item.get("source_name") or "").strip()
@@ -136,33 +137,17 @@ def build_card(item: dict[str, Any]) -> dict[str, Any]:
 
     elements: list[dict[str, Any]] = []
     if content:
-        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": content}})
-
-    raw_tags = item.get("tags")
-    tags = [str(tag) for tag in raw_tags if tag] if isinstance(raw_tags, list) else []
-    if tags:
         elements.append(
-            {
-                "tag": "div",
-                "text": {"tag": "lark_md", "content": "标签：" + " · ".join(tags)},
-            }
+            {"tag": "markdown", "content": content, "text_size": "normal_v2"}
         )
 
     stocks = _stocks_line(item.get("stocks"))
     if stocks:
         elements.append(
             {
-                "tag": "div",
-                "text": {"tag": "lark_md", "content": "关联：" + stocks},
-            }
-        )
-
-    stamp = " · ".join(p for p in (source_name, _format_time(item.get("ctime"))) if p)
-    if stamp:
-        elements.append(
-            {
-                "tag": "note",
-                "elements": [{"tag": "plain_text", "content": stamp}],
+                "tag": "markdown",
+                "content": "关联：" + stocks,
+                "text_size": "normal_v2",
             }
         )
 
@@ -170,28 +155,36 @@ def build_card(item: dict[str, Any]) -> dict[str, Any]:
     if url.startswith(("http://", "https://")):
         elements.append(
             {
-                "tag": "action",
-                "actions": [
-                    {
-                        "tag": "button",
-                        "text": {"tag": "plain_text", "content": "查看原文"},
-                        "type": "default",
-                        "url": url,
-                    }
-                ],
+                "tag": "button",
+                "text": {"tag": "plain_text", "content": "查看原文"},
+                "type": "default",
+                "width": "default",
+                "size": "medium",
+                "behaviors": [{"type": "open_url", "default_url": url}],
             }
         )
 
-    return {
-        "config": {"wide_screen_mode": True},
-        "header": {
-            "template": "red" if important else "blue",
-            "title": {
-                "tag": "plain_text",
-                "content": _truncate(headline or source_name or "快讯", MAX_HEADLINE),
-            },
+    subtitle = " · ".join(
+        part for part in (source_name, _format_time(item.get("ctime"))) if part
+    )
+    header: dict[str, Any] = {
+        "template": "red" if important else "blue",
+        "title": {
+            "tag": "plain_text",
+            "content": _truncate(headline or source_name or "快讯", MAX_HEADLINE),
         },
-        "elements": elements,
+    }
+    if subtitle:
+        header["subtitle"] = {"tag": "plain_text", "content": subtitle}
+
+    return {
+        "schema": "2.0",
+        "header": header,
+        "body": {
+            "direction": "vertical",
+            "padding": "12px 12px 12px 12px",
+            "elements": elements,
+        },
     }
 
 
