@@ -104,14 +104,14 @@ def test_publish_noop_when_webhook_empty() -> None:
 
 
 def test_publish_filters_by_source_and_important() -> None:
-    """只推东方财富/财联社/金十数据的加红条目，其余源与非加红一律跳过。"""
+    """只推东方财富/财联社/金十数据/同花顺的加红条目，其余源与非加红一律跳过。"""
 
     async def scenario() -> None:
         async with httpx.AsyncClient() as client:
             notifier = FeishuNotifier(
                 WEBHOOK,
                 client=client,
-                sources={"eastmoney", "cls", "jin10"},
+                sources={"eastmoney", "cls", "jin10", "ths"},
                 only_important=True,
             )
             notifier.publish(
@@ -120,14 +120,16 @@ def test_publish_filters_by_source_and_important() -> None:
                     _item(id="cls:2", source="cls", important=False),
                     _item(id="em:1", source="eastmoney", important=True),
                     _item(id="jin10:1", source="jin10", important=True),
-                    _item(id="sina:1", source="sina", important=True),
                     _item(id="ths:1", source="ths", important=True),
+                    _item(id="ths:2", source="ths", important=False),
+                    _item(id="sina:1", source="sina", important=True),
+                    _item(id="gelonghui:1", source="gelonghui", important=True),
                 ]
             )
             pending: list[str] = []
             while notifier.pending:
                 pending.append(notifier.queue.get_nowait()["id"])
-            assert pending == ["cls:1", "em:1", "jin10:1"]
+            assert pending == ["cls:1", "em:1", "jin10:1", "ths:1"]
 
     asyncio.run(scenario())
 

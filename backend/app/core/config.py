@@ -43,8 +43,8 @@ class Settings(BaseSettings):
     # 飞书群机器人推送：webhook 留空即关闭；地址内含凭证，勿提交到仓库
     feishu_webhook: str = ""
     feishu_secret: str = ""
-    # 只推东方财富、财联社、金十数据三个源的加红条目
-    feishu_sources: str = "eastmoney,cls,jin10"
+    # 只推东方财富、财联社、金十数据、同花顺四个源的加红条目
+    feishu_sources: str = "eastmoney,cls,jin10,ths"
     feishu_only_important: bool = True
     # 同花顺金融数据 REST API（市场情绪数据源）；Key 由用户账号签发，勿提交明文
     hithink_api_key: str = ""
