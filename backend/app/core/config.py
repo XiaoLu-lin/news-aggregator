@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         feishu_secret: 飞书机器人签名校验密钥，未开启签名校验时留空。
         feishu_sources: 允许推送的源键，逗号分隔；留空表示不限源。
         feishu_only_important: 是否只推送加红（important）条目。
+        feishu_all_sources: 不受「仅加红」限制、全部条目都推的源键，逗号分隔。
         hithink_api_key: 同花顺金融数据 API Key，空串表示市场情绪抓取不可用。
     """
 
@@ -43,9 +44,11 @@ class Settings(BaseSettings):
     # 飞书群机器人推送：webhook 留空即关闭；地址内含凭证，勿提交到仓库
     feishu_webhook: str = ""
     feishu_secret: str = ""
-    # 只推东方财富、财联社、金十数据、同花顺四个源的加红条目
-    feishu_sources: str = "eastmoney,cls,jin10,ths"
+    # 只推东方财富、财联社、金十数据、同花顺、韭研社、华尔街见闻、格隆汇的加红条目；
+    # 其中财联社（cls）加红与不加红全部推送
+    feishu_sources: str = "eastmoney,cls,jin10,ths,jiuyan,wscn,gelonghui"
     feishu_only_important: bool = True
+    feishu_all_sources: str = "cls"
     # 同花顺金融数据 REST API（市场情绪数据源）；Key 由用户账号签发，勿提交明文
     hithink_api_key: str = ""
 

@@ -54,19 +54,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     push_sources = {
         key.strip() for key in settings.feishu_sources.split(",") if key.strip()
     }
+    push_all_sources = {
+        key.strip() for key in settings.feishu_all_sources.split(",") if key.strip()
+    }
     notifier = FeishuNotifier(
         settings.feishu_webhook,
         settings.feishu_secret,
         client=client,
         sources=push_sources or None,
         only_important=settings.feishu_only_important,
+        all_sources=push_all_sources or None,
     )
     if notifier.enabled:
         notifier.start()
         logger.info(
-            "飞书群推送已启用（%s；%s）",
+            "飞书群推送已启用（%s；全量：%s；其余%s）",
             ",".join(sorted(push_sources)) if push_sources else "全部源",
-            "仅加红" if settings.feishu_only_important else "全部条目",
+            ",".join(sorted(push_all_sources)) or "无",
+            "仅加红" if settings.feishu_only_important else "全量",
         )
     manager = SourceManager(client, hub, SessionLocal, notifier=notifier)
     app.state.hub = hub

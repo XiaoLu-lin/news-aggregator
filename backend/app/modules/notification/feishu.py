@@ -25,6 +25,8 @@ SHANGHAI = timezone(timedelta(hours=8))
 
 #: 卡片正文截断长度，保证整个请求体远小于飞书 20KB 上限
 MAX_CONTENT = 800
+#: 卡片标题截断长度，避免长标题把卡片头撑爆
+MAX_HEADLINE = 40
 
 #: 两次发送的最小间隔（秒）。飞书限 5 次/秒，留余量按 4 次/秒收敛
 MIN_INTERVAL = 0.25
@@ -78,8 +80,44 @@ def _stocks_line(stocks: Any) -> str:
     return " · ".join(parts)
 
 
+def _truncate(text: str, limit: int) -> str:
+    """超长文本截断并加省略号。"""
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def _headline(item: dict[str, Any]) -> str:
+    """取卡片标题：优先快讯标题，其次正文开头的【标题】，再次正文第一行。"""
+    title = str(item.get("title") or "").strip()
+    if title:
+        return title
+    content = str(item.get("content") or "").strip()
+    if content.startswith("【"):
+        end = content.find("】")
+        if end > 1:
+            extracted = content[1:end].strip()
+            if extracted:
+                return extracted
+    first_line = content.splitlines()[0].strip() if content else ""
+    return first_line
+
+
+def _strip_heading(content: str, headings: list[str]) -> str:
+    """去掉正文开头与标题重复的【标题】前缀，避免卡片头尾说两遍。"""
+    for heading in headings:
+        if not heading:
+            continue
+        prefix = f"【{heading}】"
+        if content.startswith(prefix):
+            return content[len(prefix):].lstrip()
+    return content
+
+
 def build_card(item: dict[str, Any]) -> dict[str, Any]:
     """把一条快讯组装成飞书交互卡片（不含 msg_type 外层）。
+
+    标题放卡片头（新闻标题优先，空标题从正文【】或首行兜底提取），
+    正文去掉重复的【标题】前缀后放卡片主体；重要条目用红色卡片头区分，
+    但不再写“加红”字样。
 
     Args:
         item: 快讯字典（news.serializers.to_dict 的形状）。
@@ -91,14 +129,12 @@ def build_card(item: dict[str, Any]) -> dict[str, Any]:
     source_name = str(item.get("source_name") or "").strip()
     title = str(item.get("title") or "").strip()
     content = str(item.get("content") or "").strip()
+    headline = _headline(item)
+    content = _strip_heading(content, [title, headline])
     if len(content) > MAX_CONTENT:
         content = content[:MAX_CONTENT].rstrip() + "…"
 
     elements: list[dict[str, Any]] = []
-    if title:
-        elements.append(
-            {"tag": "div", "text": {"tag": "lark_md", "content": f"**{title}**"}}
-        )
     if content:
         elements.append({"tag": "div", "text": {"tag": "lark_md", "content": content}})
 
@@ -152,7 +188,7 @@ def build_card(item: dict[str, Any]) -> dict[str, Any]:
             "template": "red" if important else "blue",
             "title": {
                 "tag": "plain_text",
-                "content": ("【加红】" if important else "") + (source_name or "快讯"),
+                "content": _truncate(headline or source_name or "快讯", MAX_HEADLINE),
             },
         },
         "elements": elements,
@@ -189,6 +225,7 @@ class FeishuNotifier:
         retry_delay: float = 1.0,
         sources: set[str] | None = None,
         only_important: bool = False,
+        all_sources: set[str] | None = None,
     ) -> None:
         """初始化。
 
@@ -202,7 +239,8 @@ class FeishuNotifier:
             retries: 单条最多尝试次数（含首次）。
             retry_delay: 重试退避基数（秒），第 n 次失败后等 retry_delay * n。
             sources: 只推送这些源键的条目；None 表示不限源。
-            only_important: 只推送加红（important）条目。
+            only_important: 未列入 all_sources 的源是否只推送加红条目。
+            all_sources: 这些源键的条目（加红与不加红）全部推送；None 表示无豁免。
         """
         self.webhook = webhook.strip()
         self.secret = secret.strip()
@@ -213,6 +251,7 @@ class FeishuNotifier:
         self.retry_delay = retry_delay
         self.sources = sources
         self.only_important = only_important
+        self.all_sources = all_sources
         self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=queue_size)
         self._task: asyncio.Task[None] | None = None
         self._last_sent: float | None = None
@@ -230,11 +269,12 @@ class FeishuNotifier:
         return self.queue.qsize()
 
     def _accepts(self, item: dict[str, Any]) -> bool:
-        """判断一条快讯是否满足推送条件（源范围 + 加红）。"""
+        """判断一条快讯是否满足推送条件（源范围 + 加红/全量规则）。"""
+        source = str(item.get("source") or "")
+        if self.sources is not None and source not in self.sources:
+            return False
         if self.only_important and not item.get("important"):
-            return False
-        if self.sources is not None and str(item.get("source") or "") not in self.sources:
-            return False
+            return self.all_sources is not None and source in self.all_sources
         return True
 
     def publish(self, items: list[dict[str, Any]]) -> None:

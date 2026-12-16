@@ -59,19 +59,44 @@ def test_sign_request_matches_known_vector() -> None:
 def test_build_card_marks_important_and_links_original() -> None:
     card = build_card(_item(important=True))
     assert card["header"]["template"] == "red"
-    assert card["header"]["title"]["content"] == "【加红】财联社"
+    # 标题用新闻标题，不再带“加红”字样
+    assert card["header"]["title"]["content"] == "测试标题"
     flat = json.dumps(card, ensure_ascii=False)
-    assert "测试标题" in flat
+    assert "加红" not in flat
+    assert "测试正文" in flat
     assert "标签：A股" in flat
     assert "测试股" in flat and "+3.20%" in flat
     assert "查看原文" in flat and "https://www.cls.cn/detail/1" in flat
-    # 北京时间 06:13
-    assert "06:13" in flat
+    # 来源与北京时间（财联社 06:13）在底部 note
+    assert "财联社 · 06:13" in flat
+
+
+def test_build_card_extracts_headline_and_strips_duplicate_prefix() -> None:
+    """金十这类无 title 源：从正文开头【】提取标题，正文不再重复【标题】。"""
+    card = build_card(
+        _item(
+            source="jin10",
+            source_name="金十数据",
+            title="",
+            content="【英国通胀及PMI低于预期】金十数据12月16日讯，英国11月CPI同比上涨3.2%。",
+            important=True,
+        )
+    )
+    assert card["header"]["title"]["content"] == "英国通胀及PMI低于预期"
+    body = [e for e in card["elements"] if e.get("tag") == "div"][0]["text"]["content"]
+    assert body.startswith("金十数据12月16日讯")
+    assert "【" not in body
+
+
+def test_build_card_truncates_headline() -> None:
+    card = build_card(_item(title="很长" * 30))
+    title = card["header"]["title"]["content"]
+    assert len(title) == 41 and title.endswith("…")
 
 
 def test_build_card_truncates_long_content() -> None:
     card = build_card(_item(content="长" * (MAX_CONTENT + 200)))
-    body = [e for e in card["elements"] if e.get("tag") == "div"][1]
+    body = [e for e in card["elements"] if e.get("tag") == "div"][0]
     text = body["text"]["content"]
     assert len(text) == MAX_CONTENT + 1
     assert text.endswith("…")
@@ -104,32 +129,55 @@ def test_publish_noop_when_webhook_empty() -> None:
 
 
 def test_publish_filters_by_source_and_important() -> None:
-    """只推东方财富/财联社/金十数据/同花顺的加红条目，其余源与非加红一律跳过。"""
+    """财联社全部推送；其余允许源只推加红；源范围之外的源一律跳过。"""
 
     async def scenario() -> None:
         async with httpx.AsyncClient() as client:
             notifier = FeishuNotifier(
                 WEBHOOK,
                 client=client,
-                sources={"eastmoney", "cls", "jin10", "ths"},
+                sources={
+                    "eastmoney",
+                    "cls",
+                    "jin10",
+                    "ths",
+                    "jiuyan",
+                    "wscn",
+                    "gelonghui",
+                },
                 only_important=True,
+                all_sources={"cls"},
             )
             notifier.publish(
                 [
                     _item(id="cls:1", source="cls", important=True),
                     _item(id="cls:2", source="cls", important=False),
                     _item(id="em:1", source="eastmoney", important=True),
+                    _item(id="em:2", source="eastmoney", important=False),
                     _item(id="jin10:1", source="jin10", important=True),
                     _item(id="ths:1", source="ths", important=True),
                     _item(id="ths:2", source="ths", important=False),
-                    _item(id="sina:1", source="sina", important=True),
+                    _item(id="jiuyan:1", source="jiuyan", important=False),
+                    _item(id="wscn:1", source="wscn", important=True),
+                    _item(id="wscn:2", source="wscn", important=False),
                     _item(id="gelonghui:1", source="gelonghui", important=True),
+                    _item(id="gelonghui:2", source="gelonghui", important=False),
+                    _item(id="sina:1", source="sina", important=True),
+                    _item(id="rss:1", source="rss:abc", important=True),
                 ]
             )
             pending: list[str] = []
             while notifier.pending:
                 pending.append(notifier.queue.get_nowait()["id"])
-            assert pending == ["cls:1", "em:1", "jin10:1", "ths:1"]
+            assert pending == [
+                "cls:1",
+                "cls:2",
+                "em:1",
+                "jin10:1",
+                "ths:1",
+                "wscn:1",
+                "gelonghui:1",
+            ]
 
     asyncio.run(scenario())
 
@@ -161,7 +209,7 @@ def test_worker_sends_card_with_signature() -> None:
     body = seen[0]
     assert body["msg_type"] == "interactive"
     assert body["sign"] == sign_request(int(body["timestamp"]), "secret-x")
-    assert body["card"]["header"]["title"]["content"] == "财联社"
+    assert body["card"]["header"]["title"]["content"] == "测试标题"
 
 
 def test_worker_retries_then_succeeds() -> None:
