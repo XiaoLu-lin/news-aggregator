@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { usePageViewTracker } from '@/hooks/usePageViewTracker'
 import { PreferenceScope } from '@/hooks/usePreference'
 import { NewsPage } from '@/pages/News'
 import { TopBar } from './components'
@@ -8,6 +9,7 @@ import { TopBar } from './components'
 /** 首次访问快讯后保留列表和滚动容器，切换账号时销毁。 */
 export function AppLayout() {
   const { user } = useAuth()
+  usePageViewTracker()
   const showNews = useLocation().pathname === '/'
   const [visited, setVisited] = useState(showNews)
   useEffect(() => {

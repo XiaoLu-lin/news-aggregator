@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from ...infra.task_state import report
 from .service import fetch_and_save, is_trading_day
 
 logger = logging.getLogger(__name__)
@@ -25,14 +26,18 @@ async def run_once(client: httpx.AsyncClient, factory: async_sessionmaker) -> No
     """一次定时检查：交易日才抓。"""
     if not await is_trading_day(client):
         logger.info("今日非交易日，跳过市场情绪抓取")
+        report("market-sentiment", error="非交易日跳过")
         return
     try:
         async with asyncio.timeout(600):  # 5600 只 × 分页，最长 10 分钟
             rows = await fetch_and_save(client, factory)
+        report("market-sentiment")
         logger.info("市场情绪定时抓取完成：%d 行", len(rows))
     except TimeoutError:
+        report("market-sentiment", ok=False, error="抓取超时")
         logger.error("市场情绪定时抓取超时")
-    except Exception:
+    except Exception as exc:
+        report("market-sentiment", ok=False, error=str(exc))
         logger.exception("市场情绪定时抓取失败")
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -20,6 +21,10 @@ from .core.config import settings
 from .core.exception import register_exception_handlers
 from .infra.database import SessionLocal, init_db
 from .infra.hub import Hub
+from .modules.admin import runtime as admin_runtime
+from .modules.admin import service as admin_service
+from .modules.admin.router import router as admin_router
+from .modules.admin.visits import retention_loop as visits_retention_loop
 from .modules.auth.router import router as auth_router
 from .modules.calendar.router import router as calendar_router
 from .modules.health.router import router as health_router
@@ -32,6 +37,7 @@ from .modules.market_sentiment.router import router as market_sentiment_router
 from .modules.market_sentiment.scheduler import scheduled_loop as market_sentiment_loop
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
+from .modules.notification import push_log as notification_push_log
 from .modules.notification.feishu import FeishuNotifier
 from .modules.security.service import cleanup_loop as security_cleanup_loop
 from .modules.stock.router import router as stock_router
@@ -48,42 +54,41 @@ logger = logging.getLogger("news")
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """建表、补内置源、按数据库配置启动采集。"""
     await init_db()
+    # 首次启动 seed 默认管理员；失败只记日志，不阻断服务
+    try:
+        await admin_service.ensure_admin_account(SessionLocal)
+    except Exception:  # noqa: BLE001
+        logger.exception("默认管理员初始化失败")
 
     hub = Hub()
     client = new_client()
-    push_sources = {
-        key.strip() for key in settings.feishu_sources.split(",") if key.strip()
-    }
-    push_all_sources = {
-        key.strip() for key in settings.feishu_all_sources.split(",") if key.strip()
-    }
-    notifier = FeishuNotifier(
-        settings.feishu_webhook,
-        settings.feishu_secret,
-        client=client,
-        sources=push_sources or None,
-        only_important=settings.feishu_only_important,
-        all_sources=push_all_sources or None,
-    )
+    # 飞书配置：DB（Admin 后台）覆盖 env 默认值，configure 内按需拉起发送协程
+    notifier = FeishuNotifier("", client=client)
+    notifier.on_result = notification_push_log.make_writer(SessionLocal)
+    async with SessionLocal() as session:
+        feishu_cfg = await admin_runtime.load_feishu(session)
+        # 系统参数：DB 保存过的值写回 settings，后续循环/连接按新值运行
+        admin_runtime.apply_params(await admin_runtime.load_params(session))
+    admin_runtime.apply_to_notifier(notifier, feishu_cfg)
     if notifier.enabled:
-        notifier.start()
         logger.info(
             "飞书群推送已启用（%s；全量：%s；其余%s）",
-            ",".join(sorted(push_sources)) if push_sources else "全部源",
-            ",".join(sorted(push_all_sources)) or "无",
-            "仅加红" if settings.feishu_only_important else "全量",
+            ",".join(sorted(notifier.sources)) if notifier.sources else "全部源",
+            ",".join(sorted(notifier.all_sources)) if notifier.all_sources else "无",
+            "仅加红" if notifier.only_important else "全量",
         )
     manager = SourceManager(client, hub, SessionLocal, notifier=notifier)
     app.state.hub = hub
     app.state.manager = manager
     app.state.notifier = notifier
+    app.state.started_at = int(time.time())
 
     await manager.load()
     logger.info("采集已启动：%d 个源 -> %s", len(manager.running), ", ".join(manager.running))
 
-    # 过期数据清理：启动时先清一次，之后每 6 小时一次
+    # 过期数据清理：启动时先清一次，之后每 6 小时一次（保留天数取实时 settings，后台改参后下一轮生效）
     retention_task = asyncio.create_task(
-        retention_loop(SessionLocal, settings.retention_days), name="retention"
+        retention_loop(SessionLocal, lambda: settings.retention_days), name="retention"
     )
     # 安全记录清理：启动时先清一次，之后每 45 天一次
     security_task = asyncio.create_task(
@@ -97,6 +102,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     sentiment_task = asyncio.create_task(
         market_sentiment_loop(client, SessionLocal), name="market-sentiment"
     )
+    # 访问流水保留 180 天：启动时先清一次，之后每 24 小时一次
+    visits_task = asyncio.create_task(
+        visits_retention_loop(SessionLocal), name="visits-retention"
+    )
+    # 推送流水保留 7 天：同上节奏
+    pushlog_task = asyncio.create_task(
+        notification_push_log.retention_loop(SessionLocal), name="pushlog-retention"
+    )
     try:
         yield
     finally:
@@ -104,8 +117,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         security_task.cancel()
         lianban_task.cancel()
         sentiment_task.cancel()
+        visits_task.cancel()
+        pushlog_task.cancel()
         await asyncio.gather(
-            retention_task, security_task, lianban_task, sentiment_task,
+            retention_task, security_task, lianban_task, sentiment_task, visits_task,
+            pushlog_task,
             return_exceptions=True,
         )
         await manager.shutdown()
@@ -137,6 +153,7 @@ app.include_router(calendar_router)
 app.include_router(lianban_router)
 app.include_router(stock_router)
 app.include_router(market_sentiment_router)
+app.include_router(admin_router)
 
 
 if __name__ == "__main__":

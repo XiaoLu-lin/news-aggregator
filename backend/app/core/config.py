@@ -24,6 +24,9 @@ class Settings(BaseSettings):
         feishu_only_important: 是否只推送加红（important）条目。
         feishu_all_sources: 不受「仅加红」限制、全部条目都推的源键，逗号分隔。
         hithink_api_key: 同花顺金融数据 API Key，空串表示市场情绪抓取不可用。
+        admin_username: 首次启动 seed 的管理员用户名。
+        admin_password: 管理员初始密码；留空则随机生成并打印一次日志。
+        visits_retention_days: 访问流水保留天数，0 表示不清理。
     """
 
     model_config = SettingsConfigDict(env_prefix="NEWS_", env_file=".env", extra="ignore")
@@ -51,6 +54,12 @@ class Settings(BaseSettings):
     feishu_all_sources: str = "cls"
     # 同花顺金融数据 REST API（市场情绪数据源）；Key 由用户账号签发，勿提交明文
     hithink_api_key: str = ""
+    # Admin 后台：首次启动没有任何管理员时用它 seed 一个账号。
+    # 密码留空则随机生成并只在日志打印一次；已有管理员后这两个配置不再起作用。
+    admin_username: str = "admin"
+    admin_password: str = ""
+    # 访问流水保留天数，清理任务每天执行一次
+    visits_retention_days: int = 180
 
 
 settings = Settings()

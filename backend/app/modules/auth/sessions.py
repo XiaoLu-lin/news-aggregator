@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from fastapi import Response
 from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.config import settings
 from ...core.exception import UnauthorizedError
@@ -69,3 +70,11 @@ async def revoke(access: str | None, refresh: str | None) -> None:
         if refresh:
             await db.execute(delete(LoginSession).where(LoginSession.refresh_hash == _digest(refresh)))
         await db.commit()
+
+
+async def revoke_user_sessions(session: AsyncSession, user_id: str) -> None:
+    """撤销某用户的全部会话（角色/权限变更后强制其重新登录拉取新身份）。
+
+    commit 由调用方负责，便于与角色更新共用一个事务。
+    """
+    await session.execute(delete(LoginSession).where(LoginSession.user_id == user_id))

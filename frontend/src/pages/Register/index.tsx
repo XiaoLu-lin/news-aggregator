@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button, Card, Input, PasswordInput } from '@/components'
 import { useAuth } from '@/hooks/useAuth'
+import { usePageViewTracker } from '@/hooks/usePageViewTracker'
 
 /** 前端表单校验：只管格式，接口返回的业务错误由 request 拦截器 toast 弹窗。 */
 function validate(username: string, password: string, confirm: string): string | null {
@@ -19,6 +20,7 @@ function validate(username: string, password: string, confirm: string): string |
 export function RegisterPage() {
   const { signUp } = useAuth()
   const { state } = useLocation()
+  usePageViewTracker()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')

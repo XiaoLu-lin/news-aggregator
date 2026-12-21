@@ -13,6 +13,7 @@ import hmac
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -219,6 +220,7 @@ class FeishuNotifier:
         sources: set[str] | None = None,
         only_important: bool = False,
         all_sources: set[str] | None = None,
+        enabled: bool = True,
     ) -> None:
         """初始化。
 
@@ -234,9 +236,11 @@ class FeishuNotifier:
             sources: 只推送这些源键的条目；None 表示不限源。
             only_important: 未列入 all_sources 的源是否只推送加红条目。
             all_sources: 这些源键的条目（加红与不加红）全部推送；None 表示无豁免。
+            enabled: 推送总开关；False 时即使配置了 webhook 也不发送。
         """
         self.webhook = webhook.strip()
         self.secret = secret.strip()
+        self._enabled = enabled
         self.client = client
         self.min_interval = min_interval
         self.max_per_minute = max_per_minute
@@ -250,11 +254,33 @@ class FeishuNotifier:
         self._last_sent: float | None = None
         self._window: deque[float] = deque()
         self._dropped = 0
+        # 投递结果回调 (item, ok, error)：由装配方接推送流水，异常自行吞掉
+        self.on_result: Callable[[dict[str, Any], bool, str], None] | None = None
 
     @property
     def enabled(self) -> bool:
-        """是否配置了 webhook。"""
-        return bool(self.webhook)
+        """总开关打开且配置了 webhook 才推送。"""
+        return self._enabled and bool(self.webhook)
+
+    def configure(
+        self,
+        *,
+        enabled: bool,
+        webhook: str,
+        secret: str,
+        sources: set[str] | None,
+        only_important: bool,
+        all_sources: set[str] | None,
+    ) -> None:
+        """Admin 后台热更新：改完立即生效，首次启用时拉起发送协程。"""
+        self._enabled = enabled
+        self.webhook = webhook.strip()
+        self.secret = secret.strip()
+        self.sources = sources
+        self.only_important = only_important
+        self.all_sources = all_sources
+        if self.enabled:
+            self.start()
 
     @property
     def pending(self) -> int:
@@ -323,11 +349,17 @@ class FeishuNotifier:
         while True:
             item = await self.queue.get()
             try:
-                await self._deliver(item)
+                ok, error = await self._deliver(item)
             except asyncio.CancelledError:
                 raise
-            except Exception:  # noqa: BLE001 - 推送异常不能拖垮后台任务
+            except Exception as exc:  # noqa: BLE001 - 推送异常不能拖垮后台任务
                 logger.exception("飞书推送异常 id=%s", item.get("id"))
+                ok, error = False, f"{type(exc).__name__}: {exc}"
+            if self.on_result is not None:
+                try:
+                    self.on_result(item, ok, error)
+                except Exception:  # noqa: BLE001 - 流水记录失败不影响推送
+                    logger.exception("推送结果回调异常")
 
     async def _throttle(self) -> None:
         """按最小间隔与每分钟上限收敛发送节奏。"""
@@ -350,8 +382,8 @@ class FeishuNotifier:
         self._last_sent = now
         self._window.append(now)
 
-    async def _deliver(self, item: dict[str, Any]) -> bool:
-        """发送单条快讯，失败按次数重试。"""
+    async def _deliver(self, item: dict[str, Any]) -> tuple[bool, str]:
+        """发送单条快讯，失败按次数重试。返回 (是否成功, 失败原因)。"""
         error = ""
         for attempt in range(1, self.retries + 1):
             await self._throttle()
@@ -362,7 +394,7 @@ class FeishuNotifier:
                 resp.raise_for_status()
                 body = resp.json()
                 if body.get("code") == 0:
-                    return True
+                    return True, ""
                 error = f"code={body.get('code')} msg={body.get('msg')}"
             except (httpx.HTTPError, ValueError) as exc:
                 error = f"{type(exc).__name__}: {exc}"
@@ -374,7 +406,7 @@ class FeishuNotifier:
             item.get("id"),
             error,
         )
-        return False
+        return False, error
 
 
 __all__ = ["FeishuNotifier", "build_card", "build_payload", "sign_request"]

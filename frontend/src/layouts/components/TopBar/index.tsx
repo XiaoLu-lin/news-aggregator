@@ -1,5 +1,5 @@
-import { ChevronDown, LogOut, Moon, Sun, UserRound } from 'lucide-react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { ChevronDown, LogOut, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Button } from '@/components'
 import {
   NavigationMenu,
@@ -72,6 +72,11 @@ export function TopBar() {
               </NavigationMenuTrigger>
               <NavigationMenuContent className="absolute top-full right-0 w-44 rounded-lg border border-border bg-popover p-1 shadow-lg">
                 <p className="truncate border-b border-border px-3 py-2 text-sm">{user?.username}</p>
+                {(user?.role === 'admin' || user?.role === 'super') && (
+                  <Button asChild variant="ghost" className="mt-1 w-full justify-start rounded-md text-text-2 hover:bg-muted">
+                    <Link to="/admin"><ShieldCheck className="size-3.5" />管理后台</Link>
+                  </Button>
+                )}
                 <Button variant="ghost" className="mt-1 w-full justify-start rounded-md text-text-2 hover:bg-muted"
                   onClick={() => void signOut().catch(() => undefined)}>
                   <LogOut className="size-3.5" />退出登录

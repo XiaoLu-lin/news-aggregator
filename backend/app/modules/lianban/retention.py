@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from ...infra.task_state import report
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +46,11 @@ async def retention_loop(
     while True:
         try:
             await purge_once(factory)
+            report("lianban-retention")
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001 - 清理失败不能拖垮应用
+        except Exception as exc:  # noqa: BLE001 - 清理失败不能拖垮应用
+            report("lianban-retention", ok=False, error=str(exc))
             logger.exception("连板快照清理失败")
         await asyncio.sleep(interval)
 
