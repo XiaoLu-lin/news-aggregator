@@ -57,7 +57,7 @@ pnpm build
 |---|---|
 | `main.py` | 只装配 lifespan、异常处理、路由和后台任务的启动与关闭 |
 | `core/` | 配置、通用异常、密码与 JWT 工具，不依赖业务表 |
-| `infra/` | 数据库引擎、会话、初始化入口、SSE Hub，不写业务表 SQL |
+| `infra/` | 数据库引擎、会话、初始化入口、SSE Hub、后台任务心跳登记（`task_state`），不写业务表 SQL |
 | `modules/auth/` | 注册、登录、当前用户和会话签发、轮换、撤销 |
 | `modules/security/` | 登录失败计数、锁定和注册限制，由认证域调用 |
 | `modules/ingestion/` | 数据源配置、适配器、调度、退避、采集与去重 |
@@ -65,8 +65,9 @@ pnpm build
 | `modules/calendar/` | 按需查询财经日历，独立缓存 |
 | `modules/lianban/` | 按交易日保存单日快照，`retention.py` 清理历史，区间和 K 线只读缓存 |
 | `modules/market_sentiment/` | 交易日定时采集和市场情绪快照 |
-| `modules/notification/` | 飞书群机器人推送：新快讯出站投递、卡片组装、限流与重试 |
+| `modules/notification/` | 飞书群机器人推送：新快讯出站投递、卡片组装、限流与重试；推送流水落库（`push_log`，保留 7 天） |
 | `modules/stock/` | 服务端聚合个股详情、行情、概念、新闻等数据，按查询键缓存 |
+| `modules/admin/` | 管理后台：超级管理员种子（仅启动 seed 产生，不转正存量账号）、用户角色与权限（`users.role` 取 `super/admin/user`，仅 super 可任命/取消管理员）、访问统计采集与聚合、`app_settings` 运行时配置（飞书在线编辑 + 系统参数热生效）、运维视图（源健康/任务心跳/推送流水）、会话与安全面板、操作审计（`admin_audit`） |
 | `modules/health/` | 服务健康检查，只返回运维所需信息 |
 
 - 按业务归属建文件。有表才建模型，补列或补索引放在域内 `schema.py`，由 `init_db` 调用。避免空壳分层。

@@ -12,5 +12,9 @@ declare namespace Auth {
     id: string
     username: string
     created_at: string
+    /** 管理员角色，super/admin 隐含全部权限；super 仅由启动 seed/迁移产生 */
+    role: 'super' | 'admin' | 'user'
+    /** 单独授权给普通用户的权限键（admin 角色不依赖它） */
+    permissions: string[]
   }
 }

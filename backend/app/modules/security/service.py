@@ -18,6 +18,7 @@ from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...core.exception import BadRequestError
+from ...infra.task_state import report
 from .models import SecurityRecord, new_record
 
 logger = logging.getLogger(__name__)
@@ -164,9 +165,11 @@ async def cleanup_loop(
             deleted = await cleanup_once(session_factory)
             if deleted:
                 logger.info("已清理 %d 条过期安全记录", deleted)
+            report("security-cleanup")
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001 - 清理失败不能拖垮应用
+        except Exception as exc:  # noqa: BLE001 - 清理失败不能拖垮应用
+            report("security-cleanup", ok=False, error=str(exc))
             logger.exception("安全记录清理失败")
         await asyncio.sleep(interval)
 

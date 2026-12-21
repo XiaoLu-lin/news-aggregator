@@ -227,7 +227,7 @@ def test_worker_retries_then_succeeds() -> None:
             notifier = FeishuNotifier(
                 WEBHOOK, client=client, min_interval=0, retry_delay=0, retries=3
             )
-            ok = await notifier._deliver(_item())
+            ok, _err = await notifier._deliver(_item())
             assert ok is True
 
     asyncio.run(scenario())
@@ -248,8 +248,9 @@ def test_worker_gives_up_after_retries() -> None:
             notifier = FeishuNotifier(
                 WEBHOOK, client=client, min_interval=0, retry_delay=0, retries=3
             )
-            ok = await notifier._deliver(_item())
+            ok, err = await notifier._deliver(_item())
             assert ok is False
+            assert '19021' in err
 
     asyncio.run(scenario())
     assert len(calls) == 3

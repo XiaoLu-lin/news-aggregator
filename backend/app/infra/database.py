@@ -64,13 +64,16 @@ async def _enable_incremental_vacuum() -> bool:
 async def init_db() -> None:
     """建表（幂等），交给各模块补自己的历史结构，并启用增量回收。"""
     # 延迟导入：让 SQLAlchemy 注册所有表，同时避免 infra 与 modules 循环引用
+    from ..modules.admin import models as _admin_models  # noqa: F401
     from ..modules.auth import models as _auth_models  # noqa: F401
+    from ..modules.auth import schema as auth_schema
     from ..modules.ingestion import models as _ingestion_models  # noqa: F401
     from ..modules.ingestion import schema as ingestion_schema
     from ..modules.lianban import models as _lianban_models  # noqa: F401
     from ..modules.market_sentiment import models as _market_sentiment_models  # noqa: F401
     from ..modules.news import models as _news_models  # noqa: F401
     from ..modules.news import schema as news_schema
+    from ..modules.notification import models as _notification_models  # noqa: F401
     from ..modules.security import models as _security_models  # noqa: F401
 
     async with engine.begin() as conn:
@@ -78,6 +81,7 @@ async def init_db() -> None:
         # create_all 只建不存在的表，已存在表的补列/补索引由各模块自己负责
         await news_schema.ensure_news_columns(conn)
         await ingestion_schema.ensure_source_columns(conn)
+        await auth_schema.ensure_user_role_columns(conn)
 
     if await _enable_incremental_vacuum():
         logger.info("数据库已启用增量回收（auto_vacuum=INCREMENTAL）")

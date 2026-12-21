@@ -5,8 +5,10 @@
  * 这样使用方只需记住一个来源 '@/components'，同时不会把业务组件泄漏成全局 API。
  */
 export { EmptyState } from './EmptyState'
+export { ConfirmDialog } from './ConfirmDialog'
 
 export * from './ui/accordion'
+export * from './ui/alert-dialog'
 export * from './ui/badge'
 export * from './ui/button'
 export * from './ui/card'

@@ -36,7 +36,7 @@ function TableHead({ className, ...props }: ComponentProps<'th'>) {
   return (
     <th
       data-slot="table-head"
-      className={cn('py-1.5 text-left font-medium text-text-2', className)}
+      className={cn('px-2 py-1.5 text-left text-[11px] font-medium whitespace-nowrap text-text-2', className)}
       {...props}
     />
   )
@@ -46,7 +46,7 @@ function TableCell({ className, ...props }: ComponentProps<'td'>) {
   return (
     <td
       data-slot="table-cell"
-      className={cn('py-1.5', className)}
+      className={cn('px-2 py-1.5', className)}
       {...props}
     />
   )

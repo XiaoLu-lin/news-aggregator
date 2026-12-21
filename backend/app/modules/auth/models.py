@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...infra.database import Base
@@ -23,6 +23,10 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+    # 管理员标记。旧库缺列由 admin/schema.py 的补列迁移填默认值 "user"。
+    role: Mapped[str] = mapped_column(String(16), default="user")
+    # JSON 数组的权限键列表，仅对未授予 admin 角色的账号生效。
+    permissions: Mapped[str] = mapped_column(Text, default="[]")
 
 
 class LoginSession(Base):

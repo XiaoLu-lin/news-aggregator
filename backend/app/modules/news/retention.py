@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ...infra.database import engine
+from ...infra.task_state import report
 
 logger = logging.getLogger(__name__)
 
@@ -94,13 +95,18 @@ async def retention_loop(
     days: int,
     interval: float = INTERVAL,
 ) -> None:
-    """常驻任务：定期清理过期数据，永不退出。"""
+    """常驻任务：定期清理过期数据，永不退出。
+
+    days 可传取值函数，便于运行期配置改动后下一轮生效。
+    """
     while True:
         try:
-            await purge_once(session_factory, days)
+            await purge_once(session_factory, days() if callable(days) else days)
+            report("news-retention")
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001 - 清理失败不能拖垮应用
+        except Exception as exc:  # noqa: BLE001 - 清理失败不能拖垮应用
+            report("news-retention", ok=False, error=str(exc))
             logger.exception("过期清理失败")
         await asyncio.sleep(interval)
 

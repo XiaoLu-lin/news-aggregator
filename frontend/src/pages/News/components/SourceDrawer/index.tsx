@@ -10,7 +10,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { Button } from '@/components'
+import { Button, ConfirmDialog } from '@/components'
 import {
   Sheet,
   SheetBody,
@@ -47,6 +47,7 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
   const [optimistic, setOptimistic] = useState<News.SourceItem[] | null>(null)
   const displayed = optimistic ?? sources
   const [busy, setBusy] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<News.SourceItem | null>(null)
 
   // 移动 8px 才算拖拽，避免点开关/删除按钮时误触发
   const sensors = useSensors(
@@ -85,15 +86,15 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
     }
   }
 
-  const remove = async (source: News.SourceItem): Promise<void> => {
-    if (!window.confirm(`删除「${source.name}」？历史快讯会保留。`)) {
-      return
-    }
+  const remove = async (): Promise<void> => {
+    const source = confirmDelete
+    if (!source) return
     setBusy(source.key)
     try {
       await deleteSource.fetch({ key: source.key })
       await onChanged()
       notify(`已删除「${source.name}」`)
+      setConfirmDelete(null)
     } catch (err) {
       if (!alreadyReported(err)) notify(err instanceof Error ? err.message : String(err))
     } finally {
@@ -102,7 +103,8 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
   }
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+    <>
+      <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent>
         <SheetHeader>
           <div>
@@ -132,13 +134,25 @@ export function SourceDrawer({ open, sources, onClose, onChanged, notify }: Prop
                   source={source}
                   busy={!!optimistic || busy === source.key}
                   onToggle={() => void toggle(source)}
-                  onRemove={() => void remove(source)}
+                  onRemove={() => setConfirmDelete(source)}
                 />
               ))}
             </SortableContext>
           </DndContext>
         </SheetBody>
       </SheetContent>
-    </Sheet>
+      </Sheet>
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        onOpenChange={(next) => !next && busy !== confirmDelete?.key && setConfirmDelete(null)}
+        title={`删除「${confirmDelete?.name ?? ''}」？`}
+        description="只移除该源的采集配置，历史快讯会保留。"
+        confirmText="删除"
+        danger
+        busy={busy === confirmDelete?.key}
+        onConfirm={() => void remove()}
+      />
+    </>
   )
 }

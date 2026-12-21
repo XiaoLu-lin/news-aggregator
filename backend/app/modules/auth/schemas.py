@@ -1,9 +1,10 @@
 """认证接口的请求与响应模型。"""
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
@@ -30,6 +31,28 @@ class UserResponse(BaseModel):
     id: str
     username: str
     created_at: datetime
+    role: str = "user"
+    permissions: list[str] = Field(default_factory=list)
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _role_or_default(cls, value: object) -> str:
+        return value if isinstance(value, str) and value else "user"
+
+    @field_validator("permissions", mode="before")
+    @classmethod
+    def _parse_permissions(cls, value: object) -> list[str]:
+        """库里存 JSON 字符串；坏值按无权限处理，不让接口 500。"""
+        if isinstance(value, list):
+            return [str(v) for v in value]
+        if isinstance(value, str) and value:
+            try:
+                parsed = json.loads(value)
+            except json.JSONDecodeError:
+                return []
+            if isinstance(parsed, list):
+                return [str(v) for v in parsed]
+        return []
 
 
 __all__ = ["LoginRequest", "RegisterRequest", "TokenResponse", "UserResponse"]
