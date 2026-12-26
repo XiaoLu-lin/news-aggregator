@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { BarChart3, ExternalLink, KeyRound, LogOut, Menu, ServerCog, Settings, ShieldCheck, Users } from 'lucide-react'
+import { BarChart3, ExternalLink, KeyRound, LogOut, Menu, Rss, Send, ServerCog, Settings, ShieldCheck, Users } from 'lucide-react'
 import { Button } from '@/components'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,8 @@ const NAV = [
   { to: '/admin/visits', label: '访问统计', icon: BarChart3 },
   { to: '/admin/users', label: '用户管理', icon: Users },
   { to: '/admin/settings', label: '系统配置', icon: Settings },
+  { to: '/admin/feishu-targets', label: '飞书推送目标', icon: Send },
+  { to: '/admin/rss-relay', label: 'RSS 转发', icon: Rss },
   { to: '/admin/ops', label: '系统运维', icon: ServerCog },
   { to: '/admin/sessions', label: '会话与安全', icon: KeyRound },
 ]

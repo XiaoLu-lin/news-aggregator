@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.modules.ingestion.registry import MAX_INTERVAL, clamp_interval
+from app.modules.ingestion.registry import MAX_INTERVAL, RSS_SEEDS, clamp_interval
+from app.modules.ingestion.router import RssCreate
+from app.modules.rss_relay.router import SourceInput
 
 
 def test_ths_floor() -> None:
@@ -26,9 +28,16 @@ def test_cls_floor() -> None:
 
 
 def test_rss_floor() -> None:
-    """订阅源更新慢，下限放到 60 秒。"""
-    assert clamp_interval("rss", 10) == 60.0
+    assert clamp_interval("rss", 1) == 10.0
+    assert clamp_interval("rss", 10) == 10.0
     assert clamp_interval("rss", 120) == 120.0
+
+
+def test_rss_defaults():
+    fields = {"name": "测试源", "url": "https://example.org/rss"}
+    assert RssCreate(**fields).interval == 10
+    assert SourceInput(id="28d0dc8a-c193-49e1-ac66-2cdf12010003", **fields).interval == 10
+    assert all(interval == 10 for _, _, interval, _ in RSS_SEEDS)
 
 
 def test_upper_bound() -> None:

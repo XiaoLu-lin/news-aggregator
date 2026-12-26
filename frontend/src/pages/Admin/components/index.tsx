@@ -1,10 +1,14 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components'
+import { cn } from '@/lib/utils'
 
 /** 后台页面统一标题栏：吸顶，内容在主区滚动时保持可见。 */
-export function AdminPageHeader({ title }: { title: string }) {
+export function AdminPageHeader({ title, className }: { title: string; className?: string }) {
   return (
-    <div className="sticky top-0 z-10 -mx-5 -mt-5 mb-4 border-b border-border bg-background/92 px-5 py-3 backdrop-blur-[10px]">
+    <div className={cn(
+      'sticky top-0 z-10 -mx-5 -mt-5 mb-4 border-b border-border bg-background/92 px-5 py-3 backdrop-blur-[10px]',
+      className,
+    )}>
       <h2 className="text-base font-semibold">{title}</h2>
     </div>
   )
@@ -53,3 +57,5 @@ export function AdminPagination({
     </div>
   )
 }
+
+export { controlClass, FormActions, FormCard, FormField, pickRules, RuleFields, SwitchField, TextField } from './SettingsForm'

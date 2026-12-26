@@ -11,6 +11,7 @@ declare namespace News {
   interface Item {
     id: string
     source: string
+    source_aliases?: string[]
     source_name: string
     title: string
     content: string
@@ -56,6 +57,7 @@ declare namespace News {
     items: SourceItem[]
     types: string[]
     subscribers: number
+    relay_sources?: { key: string; name: string }[]
   }
 
   /** RSS 试抓结果 */

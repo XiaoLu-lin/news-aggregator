@@ -59,6 +59,7 @@ class BaseSource(ABC):
 
     def __init__(self) -> None:
         self.config: dict[str, Any] = {}
+        self.aliases: frozenset[str] = frozenset()
         #: 最近若干次采集是否成功。
         #: 单看数据库里的 fail_count 会把「刚抖了一下」误判成「挂了」——
         #: 真实故障应该是持续的，所以用滑动窗口看比例。

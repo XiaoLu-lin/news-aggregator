@@ -38,7 +38,10 @@ from .modules.market_sentiment.scheduler import scheduled_loop as market_sentime
 from .modules.news.retention import retention_loop
 from .modules.news.router import router as news_router
 from .modules.notification import push_log as notification_push_log
-from .modules.notification.feishu import FeishuNotifier
+from .modules.notification.feishu import WebhookLogFilter
+from .modules.notification.targets import FeishuTargets
+from .modules.rss_relay.router import router as rss_relay_router
+from .modules.rss_relay.scheduler import RelayScheduler
 from .modules.security.service import cleanup_loop as security_cleanup_loop
 from .modules.stock.router import router as stock_router
 
@@ -47,6 +50,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)-5s %(name)s | %(message)s",
     datefmt="%H:%M:%S",
 )
+logging.getLogger("httpx").addFilter(WebhookLogFilter())
 logger = logging.getLogger("news")
 
 
@@ -62,25 +66,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     hub = Hub()
     client = new_client()
-    # 飞书配置：DB（Admin 后台）覆盖 env 默认值，configure 内按需拉起发送协程
-    notifier = FeishuNotifier("", client=client)
-    notifier.on_result = notification_push_log.make_writer(SessionLocal)
+    notifier = FeishuTargets(client, lambda name: notification_push_log.make_writer(SessionLocal, name))
     async with SessionLocal() as session:
         feishu_cfg = await admin_runtime.load_feishu(session)
         # 系统参数：DB 保存过的值写回 settings，后续循环/连接按新值运行
         admin_runtime.apply_params(await admin_runtime.load_params(session))
     admin_runtime.apply_to_notifier(notifier, feishu_cfg)
-    if notifier.enabled:
-        logger.info(
-            "飞书群推送已启用（%s；全量：%s；其余%s）",
-            ",".join(sorted(notifier.sources)) if notifier.sources else "全部源",
-            ",".join(sorted(notifier.all_sources)) if notifier.all_sources else "无",
-            "仅加红" if notifier.only_important else "全量",
-        )
+    logger.info("已启用 %d 个飞书推送目标", len(notifier.workers))
     manager = SourceManager(client, hub, SessionLocal, notifier=notifier)
     app.state.hub = hub
     app.state.manager = manager
     app.state.notifier = notifier
+    app.state.rss_relay = RelayScheduler(client, hub, SessionLocal)
     app.state.started_at = int(time.time())
 
     await manager.load()
@@ -110,6 +107,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     pushlog_task = asyncio.create_task(
         notification_push_log.retention_loop(SessionLocal), name="pushlog-retention"
     )
+    relay_task = asyncio.create_task(app.state.rss_relay.run(), name="rss-relay")
     try:
         yield
     finally:
@@ -119,9 +117,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         sentiment_task.cancel()
         visits_task.cancel()
         pushlog_task.cancel()
+        relay_task.cancel()
         await asyncio.gather(
             retention_task, security_task, lianban_task, sentiment_task, visits_task,
-            pushlog_task,
+            pushlog_task, relay_task,
             return_exceptions=True,
         )
         await manager.shutdown()
@@ -154,6 +153,7 @@ app.include_router(lianban_router)
 app.include_router(stock_router)
 app.include_router(market_sentiment_router)
 app.include_router(admin_router)
+app.include_router(rss_relay_router)
 
 
 if __name__ == "__main__":

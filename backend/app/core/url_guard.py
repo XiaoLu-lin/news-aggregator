@@ -39,7 +39,7 @@ def _check_literal(host: str) -> None:
         raise BadRequestError("订阅地址不能指向内网或本地地址")
 
 
-def _resolve_and_check(hostname: str) -> None:
+def _resolve_and_check(hostname: str) -> list[str]:
     """域名解析出的每个 IP 都必须是公网地址，防 DNS 指向内网。
 
     DNS 解析是阻塞调用，调用方需放到线程里执行（asyncio.to_thread）。
@@ -48,20 +48,27 @@ def _resolve_and_check(hostname: str) -> None:
         infos = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise BadRequestError(f"无法解析订阅地址域名：{hostname}") from exc
+    addresses = []
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
         if _is_forbidden_ip(ip):
             raise BadRequestError("订阅地址的域名不能解析到内网或本地地址")
+        addresses.append(str(ip))
+    return list(dict.fromkeys(addresses))
 
 
 def validate_public_url(url: str) -> str:
+    return resolve_public_url(url)[0]
+
+
+def resolve_public_url(url: str) -> tuple[str, list[str]]:
     """校验并返回规范化后的 URL；非公网地址抛 BadRequestError。
 
     Args:
         url: 用户填写的订阅地址。
 
     Returns:
-        去掉首尾空白的原 URL（不做规范化改写，避免改变订阅语义）。
+        去掉首尾空白的 URL 和通过校验的 IP 地址。
     """
     value = (url or "").strip()
     if len(value) < 8:
@@ -83,9 +90,8 @@ def validate_public_url(url: str) -> str:
     # 注意 urlsplit.hostname 对 IPv6 字面量已去掉括号，如 "::1"。
     if _looks_like_ip(parts.hostname):
         _check_literal(parts.hostname)
-    else:
-        _resolve_and_check(parts.hostname)
-    return value
+        return value, [parts.hostname]
+    return value, _resolve_and_check(parts.hostname)
 
 
 def _looks_like_ip(host: str) -> bool:
@@ -96,4 +102,4 @@ def _looks_like_ip(host: str) -> bool:
         return False
 
 
-__all__ = ["validate_public_url"]
+__all__ = ["resolve_public_url", "validate_public_url"]

@@ -5,7 +5,7 @@
        然后让 manager 把对应协程重建一次，进程不重启、SSE 连接不断。
 
 按用户隔离后：每个用户有自己的 sources 行，但 news 表全局只有一份。
-所以采集按「原始源键」去重——同一源被多个用户配置时只抓一次。
+采集按原始源键去重，RSS 旧键和新键另按相同订阅地址归并。
 """
 from __future__ import annotations
 
@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 def _raw_key(source_id: str) -> str:
     """从带用户前缀的主键里取原始源键。"""
+    if source_id.startswith("rss:"):
+        return source_id
     return source_id.split(":", 1)[1] if ":" in source_id else source_id
 
 
@@ -54,30 +56,31 @@ class SourceManager:
         """当前正在采集的原始源键。"""
         return sorted(self.tasks)
 
-    async def _rows(self) -> list[Source]:
-        """取所有源，按原始键去重；同一源多个用户配置时只留一个。"""
+    @property
+    def running_keys(self) -> set[str]:
+        return {alias for source in self.sources.values() for alias in source.aliases}
+
+    async def _groups(self) -> dict[str, list[Source]]:
         async with self.sessions() as session:
-            stmt = select(Source).order_by(Source.sort, Source.id)
-            rows = list((await session.execute(stmt)).scalars())
+            rows = list(await session.scalars(select(Source).order_by(Source.sort, Source.id)))
+        return registry.group_source_rows(rows)
 
-        chosen: dict[str, Source] = {}
-        for row in rows:
-            key = registry.source_key(row)
-            # 优先保留启用的那份配置；两个都启用时取先出现的
-            if key not in chosen or (row.enabled and not chosen[key].enabled):
-                chosen[key] = row
-        return list(chosen.values())
-
-    async def _start(self, row: Source) -> None:
-        """为一个已启用的源起采集协程。以原始键为任务键，避免重复抓源站。"""
-        key = registry.source_key(row)
+    async def _start(self, key: str, group: list[Source]) -> None:
+        """同一 RSS 地址只启动一次，从启用的配置里选取实际采集参数。"""
+        row = next((row for row in group if row.enabled), None)
+        if row is None:
+            return
+        aliases = frozenset(registry.source_key(row) for row in group)
         if key in self.tasks:
+            self.sources[key].aliases = aliases
             return
         try:
             source = registry.build(row)
         except RuntimeError as exc:  # 配置指向了没注册的类型
             logger.warning("[%s] 建源失败：%s", row.id, exc)
             return
+        source.key = key
+        source.aliases = aliases
         self.sources[key] = source
         self.tasks[key] = asyncio.create_task(
             run_source(source, self.client, self.hub, self.sessions, self.notifier),
@@ -108,9 +111,11 @@ class SourceManager:
         也不会让刚抓完的源被重复抓一次。
         """
         async with self._lock:
-            for row in await self._rows():
-                if row.enabled:
-                    await self._start(row)
+            for key, group in (await self._groups()).items():
+                aliases = {registry.source_key(row) for row in group}
+                for old in aliases.intersection(self.tasks) - {key}:
+                    await self._stop(old)
+                await self._start(key, group)
 
     async def sync(self, key: str) -> None:
         """让单个源的任务状态对齐到数据库当前配置。
@@ -123,20 +128,30 @@ class SourceManager:
         """
         raw = _raw_key(key)
         async with self._lock:
-            await self._stop(raw)
-            for row in await self._rows():
-                if registry.source_key(row) == raw and row.enabled:
-                    await self._start(row)
-                    break
+            previous_keys = {raw}
+            for key, source in self.sources.items():
+                if raw in source.aliases:
+                    previous_keys.add(key)
+                    previous_keys.update(source.aliases)
+            groups = await self._groups()
+            for key, group in groups.items():
+                aliases = {registry.source_key(row) for row in group}
+                if previous_keys.intersection(aliases):
+                    for old in (aliases | previous_keys).intersection(self.tasks):
+                        await self._stop(old)
+                    await self._start(key, group)
+                    return
+            for key, source in list(self.sources.items()):
+                if raw in source.aliases:
+                    await self._stop(key)
 
     async def reload(self) -> None:
         """全量重建（新增或删除源后调用）。"""
         async with self._lock:
             for key in list(self.tasks):
                 await self._stop(key)
-            for row in await self._rows():
-                if row.enabled:
-                    await self._start(row)
+            for key, group in (await self._groups()).items():
+                await self._start(key, group)
 
     async def shutdown(self) -> None:
         """停止全部采集协程。"""

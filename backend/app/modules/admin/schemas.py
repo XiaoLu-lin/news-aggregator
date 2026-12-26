@@ -28,9 +28,22 @@ class VisitReport(BaseModel):
     visitor_id: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_-]*$")
 
 
+class FeishuTargetUpdate(BaseModel):
+    id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")
+    name: str = Field(min_length=1, max_length=40)
+    enabled: bool
+    inherit: bool
+    webhook: str | None = Field(default=None, max_length=500)
+    secret: str | None = Field(default=None, max_length=200)
+    sources: str = Field(default="", max_length=500)
+    only_important: bool = False
+    all_sources: str = Field(default="", max_length=500)
+
+
 class FeishuSettingsUpdate(BaseModel):
     """字段省略 = 保持原值；webhook/secret 传空串 = 清除。"""
 
+    target: FeishuTargetUpdate | None = None
     enabled: bool | None = None
     webhook: str | None = Field(default=None, max_length=500)
     secret: str | None = Field(default=None, max_length=200)

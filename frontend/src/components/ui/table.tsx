@@ -2,9 +2,11 @@ import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 
 /** 通用表格基础件（shadcn 结构）：表头/表体/行/单元格分离， sticky 表头由使用方控制。 */
-function Table({ className, ...props }: ComponentProps<'table'>) {
+function Table({ className, containerClassName, ...props }: ComponentProps<'table'> & {
+  containerClassName?: string
+}) {
   return (
-    <div className="relative w-full overflow-x-auto [scrollbar-width:thin]">
+    <div className={cn('relative w-full overflow-x-auto [scrollbar-width:thin]', containerClassName)}>
       <table
         data-slot="table"
         className={cn('w-full border-collapse text-[12px]', className)}

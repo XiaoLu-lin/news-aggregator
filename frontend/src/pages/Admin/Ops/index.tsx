@@ -109,7 +109,7 @@ export function AdminOpsPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Stat label="快讯总量" value={fmtNum(stats.news_count)} />
         <Stat label="注册用户" value={fmtNum(stats.user_count)} />
         <Stat label="7 日访问" value={fmtNum(stats.visits_7d)} />
@@ -254,7 +254,7 @@ function PushTable({ rows }: { rows: Admin.PushLogItem[] }) {
           <TableHead className="w-[110px]">时间</TableHead>
           <TableHead className="w-[90px]">源</TableHead>
           <TableHead className="w-[60px]">结果</TableHead>
-          <TableHead>标题 / 原因</TableHead>
+          <TableHead>目标、标题与原因</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -310,6 +310,8 @@ const AUDIT_LABELS: Record<string, string> = {
   role: '修改角色',
   permissions: '修改权限',
   feishu: '飞书配置',
+  rss_relay_source: 'RSS 源配置',
+  rss_relay_target: 'RSS 转发目标',
   params: '系统参数',
   source_refresh: '触发重采',
   source_enabled: '源全局启停',
@@ -319,6 +321,7 @@ const AUDIT_LABELS: Record<string, string> = {
 
 function StatusBadge({ status }: { status: Admin.SourceHealth['status'] }) {
   if (status === 'ok') return <Badge variant="verified">正常</Badge>
+  if (status === 'idle') return <Badge variant="outline">待采集</Badge>
   if (status === 'retrying') return <Badge variant="default">重试中</Badge>
   if (status === 'degraded') return <Badge variant="danger">异常</Badge>
   return <Badge variant="outline">已停用</Badge>

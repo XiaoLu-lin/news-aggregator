@@ -3,7 +3,7 @@ import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { AppLayout } from '@/layouts/AppLayout'
 import { AdminLayout } from '@/layouts/AdminLayout'
-import { AdminOpsPage, AdminSessionsPage, AdminSettingsPage, AdminUsersPage, AdminVisitsPage } from '@/pages/Admin'
+import { AdminFeishuTargetsPage, AdminOpsPage, AdminSessionsPage, AdminSettingsPage, AdminUsersPage, AdminVisitsPage } from '@/pages/Admin'
 import { CalendarPage } from '@/pages/Calendar'
 import { LadderPage } from '@/pages/Ladder'
 import { LoginPage } from '@/pages/Login'
@@ -14,7 +14,7 @@ import { RegisterPage } from '@/pages/Register'
 const titles: Record<string, string> = {
   '/': '聚合快讯', '/calendar': '财经日历', '/ladder': '连板天梯', '/login': '登录', '/register': '注册',
   '/admin/login': '管理后台登录', '/admin/visits': '访问统计', '/admin/users': '用户管理', '/admin/settings': '系统配置',
-  '/admin/ops': '系统运维', '/admin/sessions': '会话与安全',
+  '/admin/rss-relay': 'RSS 转发', '/admin/feishu-targets': '飞书推送目标', '/admin/ops': '系统运维', '/admin/sessions': '会话与安全',
 }
 
 function Gate({ children, guest = false }: { children: ReactNode; guest?: boolean }) {
@@ -111,6 +111,11 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/admin/visits" replace /> },
       { path: 'visits', element: <AdminVisitsPage /> },
       { path: 'users', element: <AdminUsersPage /> },
+      { path: 'rss-relay', lazy: async () => {
+        const { AdminRssRelayPage } = await import('@/pages/Admin/RssRelay')
+        return { Component: AdminRssRelayPage }
+      } },
+      { path: 'feishu-targets', element: <AdminFeishuTargetsPage /> },
       { path: 'settings', element: <AdminSettingsPage /> },
       { path: 'ops', element: <AdminOpsPage /> },
       { path: 'sessions', element: <AdminSessionsPage /> },

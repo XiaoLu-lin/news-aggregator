@@ -16,6 +16,7 @@ from ...core.config import settings
 from ...infra import task_state
 from ..auth.models import User
 from ..ingestion.models import Source
+from ..ingestion.registry import group_source_rows, source_key
 from ..news.models import News
 from ..notification.models import PushLog
 from .models import Visit
@@ -31,53 +32,49 @@ TASK_META: dict[str, tuple[str, str]] = {
 }
 
 
-def _raw_key(source_id: str) -> str:
-    return source_id.split(":", 1)[1] if ":" in source_id else source_id
+async def source_groups(session: AsyncSession) -> dict[str, list[Source]]:
+    """RSS 按相同订阅地址归组，兼容历史裸键及新 rss: 键。"""
+    rows = (await session.scalars(select(Source).order_by(Source.sort, Source.id))).all()
+    return group_source_rows(rows)
 
 
 async def source_health(session: AsyncSession) -> list[dict[str, Any]]:
-    """跨用户聚合每个源键的采集状态。
-
-    同一源键在不同用户各有一行；健康口径取「最差代表行」：
-    fail_count 取最大，last_error 取该行的；last_ok 取全部行的最新值。
-    """
-    rows = (await session.execute(select(Source))).scalars().all()
-    grouped: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        key = _raw_key(row.id)
-        g = grouped.get(key)
-        if g is None:
-            g = {
-                "key": key,
-                "name": row.name,
-                "sort": row.sort,
-                "users": 0,
-                "enabled": 0,
-                "last_ok": 0,
-                "fail_count": 0,
-                "last_error": "",
-            }
-            grouped[key] = g
-        g["users"] += 1
-        g["enabled"] += 1 if row.enabled else 0
-        g["last_ok"] = max(g["last_ok"], row.last_ok)
-        g["sort"] = min(g["sort"], row.sort)
-        if row.fail_count > g["fail_count"]:
-            g["fail_count"] = row.fail_count
-            g["last_error"] = row.last_error or ""
+    """跨用户聚合采集状态，启用用户按账号去重，故障由启用配置计算。"""
     out = []
-    for g in grouped.values():
-        if g["enabled"] == 0:
-            g["status"] = "disabled"
-        elif g["fail_count"] >= 3:
-            g["status"] = "degraded"
-        elif g["fail_count"] > 0:
-            g["status"] = "retrying"
+    for key, group in (await source_groups(session)).items():
+        active = [row for row in group if row.enabled]
+        worst = max(active, key=lambda row: row.fail_count, default=None)
+        failures = worst.fail_count if worst else 0
+        last_ok = max(row.last_ok for row in group)
+        if not active:
+            status = "disabled"
+        elif failures >= 3:
+            status = "degraded"
+        elif failures:
+            status = "retrying"
+        elif not any(row.last_ok for row in active):
+            status = "idle"
         else:
-            g["status"] = "ok"
-        out.append(g)
-    out.sort(key=lambda g: (g["sort"], g["key"]))
-    return out
+            status = "ok"
+        out.append({
+            "key": key,
+            "name": group[0].name,
+            "sort": group[0].sort,
+            "users": len({row.user_id for row in group}),
+            "enabled": len({row.user_id for row in active}),
+            "last_ok": last_ok,
+            "fail_count": failures,
+            "last_error": worst.last_error or "" if worst else "",
+            "status": status,
+        })
+    return sorted(out, key=lambda group: (group["sort"], group["key"]))
+
+
+async def resolve_group(session: AsyncSession, key: str) -> list[Source]:
+    groups = await source_groups(session)
+    if key in groups:
+        return groups[key]
+    return next((rows for rows in groups.values() if any(source_key(row) == key for row in rows)), [])
 
 
 async def task_status() -> list[dict[str, Any]]:

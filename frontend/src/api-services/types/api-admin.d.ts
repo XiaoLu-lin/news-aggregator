@@ -73,25 +73,31 @@ declare namespace Admin {
     browsers: DistItem[]
   }
 
-  /** GET 返回的展示视图：凭证只回掩码 */
-  interface FeishuSettings {
-    enabled: boolean
-    webhook_masked: string
-    has_webhook: boolean
-    has_secret: boolean
+  interface FeishuRules {
     sources: string
     only_important: boolean
     all_sources: string
   }
 
-  /** PUT 补丁：省略的字段保持原值 */
-  interface FeishuUpdate {
-    enabled?: boolean
-    webhook?: string
-    secret?: string
-    sources?: string
-    only_important?: boolean
-    all_sources?: string
+  interface FeishuTargetSettings extends FeishuRules {
+    id: string
+    name: string
+    enabled: boolean
+    inherit: boolean
+  }
+
+  interface FeishuTarget extends FeishuTargetSettings {
+    webhook_masked: string
+    has_webhook: boolean
+    has_secret: boolean
+  }
+
+  interface FeishuSettings extends FeishuRules {
+    targets: FeishuTarget[]
+  }
+
+  interface FeishuUpdate extends Partial<FeishuRules> {
+    target?: FeishuTargetSettings & { webhook?: string; secret?: string }
   }
 
   /** GET /api/admin/settings/sources：全局源字典（跨用户去重） */
@@ -125,7 +131,7 @@ declare namespace Admin {
     last_ok: number
     fail_count: number
     last_error: string
-    status: 'ok' | 'retrying' | 'degraded' | 'disabled'
+    status: 'ok' | 'idle' | 'retrying' | 'degraded' | 'disabled'
   }
 
   /** GET /api/admin/ops/tasks：后台任务心跳 */
@@ -180,5 +186,48 @@ declare namespace Admin {
     visits_retention_days: number
     page_size: number
     keepalive: number
+  }
+}
+
+declare namespace Admin {
+  interface RelaySourceInput {
+    id: string
+    name: string
+    url: string
+    interval: number
+    retention_days: number
+    enabled: boolean
+    show_on_home: boolean
+  }
+
+  interface RelaySource extends RelaySourceInput {
+    last_ok: number
+    last_error: string
+  }
+
+  interface RelayTargetInput {
+    id: string
+    name: string
+    webhook?: string
+    secret?: string
+    enabled: boolean
+    source_ids: string[]
+  }
+
+  interface RelayTarget extends Omit<RelayTargetInput, 'webhook' | 'secret'> {
+    webhook_masked: string
+    has_secret: boolean
+    last_sent: number
+    last_send_ok: boolean
+  }
+
+  interface RelayConfig {
+    sources: RelaySource[]
+    targets: RelayTarget[]
+  }
+
+  interface RelayPreviewItem {
+    title: string
+    ctime: number
   }
 }

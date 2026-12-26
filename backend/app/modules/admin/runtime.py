@@ -6,7 +6,9 @@ webhook 与 secret 含凭证，只回掩码，不回明文。
 """
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 import time
 from typing import Any
 
@@ -19,6 +21,11 @@ from ..ingestion.models import Source
 from .models import AppSetting
 
 FEISHU_KEY = "feishu"
+FEISHU_EDIT_LOCK = asyncio.Lock()
+RULE_FIELDS = ("sources", "only_important", "all_sources")
+CREDENTIAL_FIELDS = ("enabled", "webhook", "secret")
+WEBHOOK_PATTERN = re.compile(r"https://open\.(?:feishu\.cn|larksuite\.com)/open-apis/bot/v2/hook/[A-Za-z0-9_-]+")
+
 
 
 async def list_source_options(session: AsyncSession) -> list[dict[str, str]]:
@@ -62,13 +69,63 @@ async def load_feishu(session: AsyncSession) -> dict[str, Any]:
             stored = {}
         if isinstance(stored, dict):
             config.update({k: v for k, v in stored.items() if k in config})
+            if isinstance(stored.get("targets"), list):
+                config["targets"] = stored["targets"]
     return config
+
+
+def _targets(config: dict[str, Any]) -> list[dict[str, Any]]:
+    if "targets" in config:
+        return config["targets"]
+    if not config["webhook"]:
+        return []
+    return [{
+        "id": "legacy",
+        "name": "原有飞书群",
+        "inherit": True,
+        **{key: config[key] for key in CREDENTIAL_FIELDS + RULE_FIELDS},
+    }]
+
+
+def _merge_target(
+    targets: list[dict[str, Any]], patch: dict[str, Any],
+) -> list[dict[str, Any]]:
+    previous = next((target for target in targets if target["id"] == patch["id"]), {})
+    target = {"webhook": "", "secret": "", **previous, **patch}
+    target["name"] = target["name"].strip()
+    target["webhook"] = target["webhook"].strip()
+    target["secret"] = target["secret"].strip()
+    if not target["name"]:
+        raise BadRequestError("请填写飞书目标名称")
+    if patch.get("webhook") and not WEBHOOK_PATTERN.fullmatch(target["webhook"]):
+        raise BadRequestError("请填写飞书或 Lark 群自定义机器人的 Webhook 地址")
+    if not target["webhook"] and (not previous or target["enabled"]):
+        raise BadRequestError("请填写 Webhook 地址")
+    for other in targets:
+        if other["id"] != target["id"] and other["webhook"] == target["webhook"]:
+            raise BadRequestError("此 Webhook 已用于另一个飞书目标")
+    if previous:
+        return [target if other["id"] == target["id"] else other for other in targets]
+    return [*targets, target]
 
 
 async def save_feishu(session: AsyncSession, patch: dict[str, Any]) -> dict[str, Any]:
     """合并补丁并落库（省略的字段保持原值），返回完整生效配置。"""
     current = await load_feishu(session)
-    current.update({k: v for k, v in patch.items() if k in current})
+    target_patch = patch.get("target")
+    if target_patch is not None:
+        current["targets"] = _merge_target(_targets(current), target_patch)
+    current.update({k: v for k, v in patch.items() if k in RULE_FIELDS + CREDENTIAL_FIELDS})
+    if "targets" in current:
+        legacy_patch = {k: patch[k] for k in CREDENTIAL_FIELDS if k in patch}
+        if legacy_patch:
+            legacy = next((target for target in current["targets"] if target["id"] == "legacy"), None)
+            if legacy is None:
+                raise BadRequestError("请从飞书推送目标中修改机器人配置")
+            current["targets"] = _merge_target(current["targets"], {**legacy, **legacy_patch})
+        legacy = next((target for target in current["targets"] if target["id"] == "legacy"), None)
+        if legacy is not None:
+            current.update({key: legacy[key] for key in CREDENTIAL_FIELDS})
     row = await session.get(AppSetting, FEISHU_KEY)
     payload = json.dumps(current, ensure_ascii=False)
     if row is None:
@@ -92,19 +149,34 @@ def masked_view(config: dict[str, Any]) -> dict[str, Any]:
         "sources": config.get("sources", ""),
         "only_important": bool(config.get("only_important")),
         "all_sources": config.get("all_sources", ""),
+        "targets": [
+            {
+                "id": target["id"],
+                "name": target["name"],
+                "enabled": target["enabled"],
+                "inherit": target["inherit"],
+                "webhook_masked": _mask(target["webhook"]),
+                "has_webhook": bool(target["webhook"]),
+                "has_secret": bool(target["secret"]),
+                **{key: target[key] for key in RULE_FIELDS},
+            }
+            for target in _targets(config)
+        ],
     }
 
 
 def apply_to_notifier(notifier: Any, config: dict[str, Any]) -> None:
-    """把生效配置推给运行中的 FeishuNotifier，热生效。"""
-    notifier.configure(
-        enabled=bool(config.get("enabled")),
-        webhook=str(config.get("webhook") or ""),
-        secret=str(config.get("secret") or ""),
-        sources=_split(config.get("sources")),
-        only_important=bool(config.get("only_important")),
-        all_sources=_split(config.get("all_sources")),
-    )
+    """按目标解析继承规则，热更新正在运行的发送器。"""
+    targets = []
+    for target in _targets(config):
+        rules = config if target["inherit"] else target
+        targets.append({
+            **target,
+            "sources": _split(rules["sources"]),
+            "only_important": rules["only_important"],
+            "all_sources": _split(rules["all_sources"]),
+        })
+    notifier.configure(targets)
 
 
 def _split(value: Any) -> set[str] | None:

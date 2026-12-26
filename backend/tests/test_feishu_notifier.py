@@ -227,7 +227,7 @@ def test_worker_retries_then_succeeds() -> None:
             notifier = FeishuNotifier(
                 WEBHOOK, client=client, min_interval=0, retry_delay=0, retries=3
             )
-            ok, _err = await notifier._deliver(_item())
+            ok, _err = await notifier.deliver(_item())
             assert ok is True
 
     asyncio.run(scenario())
@@ -248,7 +248,7 @@ def test_worker_gives_up_after_retries() -> None:
             notifier = FeishuNotifier(
                 WEBHOOK, client=client, min_interval=0, retry_delay=0, retries=3
             )
-            ok, err = await notifier._deliver(_item())
+            ok, err = await notifier.deliver(_item())
             assert ok is False
             assert '19021' in err
 
@@ -273,7 +273,7 @@ def test_ingest_publishes_only_new_items() -> None:
             )
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
-            source = SimpleNamespace(key="cls", name="财联社")
+            source = SimpleNamespace(key="cls", name="财联社", aliases=frozenset())
             hub = Hub()
             raws = [
                 RawNews(raw_id="1", title="a", content="aa", ctime=1700000000),
@@ -291,3 +291,28 @@ def test_ingest_publishes_only_new_items() -> None:
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_webhook_is_redacted_in_http_logs(caplog):
+    import logging
+
+    from app.modules.notification.feishu import WebhookLogFilter
+
+    async def scenario():
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"code": 0}))
+        async with httpx.AsyncClient(transport=transport) as client:
+            notifier = FeishuNotifier(WEBHOOK, client=client)
+            assert (await notifier.deliver(_item()))[0]
+            await client.get("https://example.org/ordinary-request")
+
+    http_logger = logging.getLogger("httpx")
+    redactor = WebhookLogFilter()
+    http_logger.addFilter(redactor)
+    try:
+        with caplog.at_level(logging.INFO, logger="httpx"):
+            asyncio.run(scenario())
+        assert "fake-token" not in caplog.text
+        assert "飞书 Webhook" in caplog.text
+        assert "ordinary-request" in caplog.text
+    finally:
+        http_logger.removeFilter(redactor)

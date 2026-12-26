@@ -5,13 +5,15 @@ import { mockStream, news, page, source } from '@/test/news'
 import { NewsPage } from './index'
 
 const load = vi.hoisted(() => vi.fn())
+const loadSources = vi.hoisted(() => vi.fn())
 vi.mock('@/api-services/modules/news', () => ({
   fetchNewsPage: { fetch: load },
-  fetchSources: { fetch: async () => ({ data: { data: { items: [source()] } } }) },
+  fetchSources: { fetch: loadSources },
 }))
 
 beforeEach(() => {
   load.mockReset().mockResolvedValue(page([news('原有消息')]))
+  loadSources.mockReset().mockResolvedValue({ data: { data: { items: [source()] } } })
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
@@ -119,4 +121,16 @@ it('后台标签页按 ID 计数，回到前台清零', async () => {
   hidden.mockReturnValue(false)
   fireEvent(document, new Event('visibilitychange'))
   expect(document.title).toBe('聚合快讯 · 财经快讯')
+})
+
+it('独立 RSS 来源加入现有首页，普通消息按发布时间混排', async () => {
+  loadSources.mockResolvedValue({ data: { data: {
+    items: [source()], relay_sources: [{ key: 'relay-tech', name: '技术周报' }],
+  } } })
+  const { push } = await mount()
+  expect(await screen.findByRole('button', { name: '技术周报' })).toBeTruthy()
+  push({ ...news('RSS 公开消息', 2), source: 'relay-tech', source_name: '技术周报' })
+  push({ ...news('未公开的 RSS', 3), source: 'relay-hidden' })
+  expect(screen.getByText('RSS 公开消息')).toBeTruthy()
+  expect(screen.queryByText('未公开的 RSS')).toBeNull()
 })

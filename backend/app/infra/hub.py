@@ -41,11 +41,11 @@ class Hub:
         """注销订阅队列。"""
         self._subs.pop(queue, None)
 
-    def broadcast(self, item: dict[str, Any]) -> None:
+    def broadcast(self, item: dict[str, Any], *, public: bool = False) -> None:
         """非阻塞地把一条快讯推给有权看到它的订阅者。"""
         source = item.get("source")
         for queue, allowed in list(self._subs.items()):
-            if allowed is not None and source not in allowed:
+            if not public and allowed is not None and source not in allowed:
                 continue
             try:
                 queue.put_nowait(item)
