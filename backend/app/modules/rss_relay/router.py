@@ -136,14 +136,21 @@ async def save_target(body: TargetInput, request: Request, current: User = Depen
             or (body.secret is not None and row.secret != body.secret.strip())
         )
         if row is None:
-            row = RelayTarget(id=body.id, webhook=webhook)
+            row = RelayTarget(
+                id=body.id,
+                name=body.name,
+                webhook=webhook,
+                secret=body.secret.strip() if body.secret is not None else "",
+                enabled=body.enabled,
+            )
             session.add(row)
             await session.flush()
-        elif changed_webhook:
-            row.last_sent = 0
-        row.name, row.webhook, row.enabled = body.name, webhook, body.enabled
-        if body.secret is not None:
-            row.secret = body.secret.strip()
+        else:
+            if changed_webhook:
+                row.last_sent = 0
+            row.name, row.webhook, row.enabled = body.name, webhook, body.enabled
+            if body.secret is not None:
+                row.secret = body.secret.strip()
         canceled = delete(RelayDelivery).where(RelayDelivery.target_id == row.id)
         if not changed_webhook:
             canceled = canceled.where(RelayDelivery.entry_id.in_(

@@ -223,3 +223,50 @@ def test_failed_delivery_stays_in_database_until_retry_succeeds(tmp_path, monkey
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_save_target_sets_required_fields_before_flush(tmp_path, monkeypatch):
+    from app.modules.rss_relay import router
+
+    async def scenario():
+        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'target-save.db'}")
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        monkeypatch.setattr(router, "SessionLocal", factory)
+        async def audit(*args):
+            return None
+        monkeypatch.setattr(router, "write_audit", audit)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        source_id = "6b1bc64e-2630-5fd4-ac5f-f5fc4f266ffa"
+        target_id = "2c70703e-56d6-4d2c-af8f-e34057274e23"
+        class Delivery:
+            def cancel(self, _): pass
+        class Relay:
+            delivery = Delivery()
+        class State:
+            rss_relay = Relay()
+        class App:
+            state = State()
+        class Request:
+            app = App()
+        try:
+            async with factory() as db:
+                db.add(RelaySource(
+                    id=source_id, name="测试源", url="https://example.org/rss",
+                    interval=10, retention_days=7, enabled=False, show_on_home=False,
+                ))
+                await db.commit()
+            body = router.TargetInput(
+                id=target_id, name="测试", source_ids=[source_id], enabled=True,
+                webhook="https://open.feishu.cn/open-apis/bot/v2/hook/test-target",
+            )
+            result = await router.save_target(body, Request(), current=None)
+            assert result["success"]
+            async with factory() as db:
+                target = await db.get(RelayTarget, target_id)
+                assert target.name == "测试"
+                assert target.enabled is True
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
