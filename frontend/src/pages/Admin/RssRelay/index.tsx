@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from '@/components'
-import { fetchRelayConfig, saveRelaySource, saveRelayTarget } from '@/api-services/modules/admin'
+import { fetchRelayConfig, saveRelaySource, saveRelayTarget, testRelayTarget } from '@/api-services/modules/admin'
 import { alreadyReported, isCancelled } from '@/utils/request'
 import { AdminPageHeader, AdminPagination, TextField } from '../components'
 import { SourceDialog, TargetDialog } from './components'
@@ -23,6 +23,7 @@ export function AdminRssRelayPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [testingId, setTestingId] = useState<string | null>(null)
   const [keyword, setKeyword] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -64,6 +65,18 @@ export function AdminRssRelayPage() {
       if (!alreadyReported(err)) toast.error('保存失败')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const sendTest = async (target: Admin.RelayTarget) => {
+    setTestingId(target.id)
+    try {
+      await testRelayTarget.fetch(target.id)
+      toast.success(`测试消息已发送到「${target.name}」`)
+    } catch (err) {
+      if (!alreadyReported(err)) toast.error((err as Error).message || '测试发送失败')
+    } finally {
+      setTestingId(null)
     }
   }
 
@@ -144,8 +157,16 @@ export function AdminRssRelayPage() {
                       <TableCell className="max-w-64 px-4"><p className="truncate" title={bound}>{bound}</p></TableCell>
                       <TableCell className="px-4"><Badge variant={target.enabled ? 'verified' : 'outline'}>{target.enabled ? '已启用' : '已停用'}</Badge></TableCell>
                       <TableCell className="px-4">{target.last_sent ? `${target.last_send_ok ? '成功' : '失败'} · ${formatTime(target.last_sent)}` : '暂无'}</TableCell>
-                      <TableCell className="px-4 text-right"><Button size="sm" aria-label={`编辑 ${target.name}`}
-                        onClick={() => setEditing({ kind: 'target', row: target })}>编辑</Button></TableCell>
+                      <TableCell className="px-4 text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button size="sm" variant="outline" disabled={testingId === target.id || !target.enabled}
+                            onClick={() => void sendTest(target)}>
+                            {testingId === target.id ? '发送中…' : '测试发送'}
+                          </Button>
+                          <Button size="sm" aria-label={`编辑 ${target.name}`}
+                            onClick={() => setEditing({ kind: 'target', row: target })}>编辑</Button>
+                        </div>
+                      </TableCell>
                     </TableRow>
                   )
                 })}

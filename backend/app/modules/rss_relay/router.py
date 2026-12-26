@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
@@ -17,6 +18,7 @@ from ..admin.runtime import WEBHOOK_PATTERN
 from ..admin.service import write_audit
 from ..auth.models import User
 from ..ingestion.adapters.rss import RssSource
+from ..notification.feishu import FeishuNotifier
 from .feed import fetch_feed
 from .models import RelayBinding, RelayDelivery, RelayEntry, RelaySource, RelayTarget
 from .service import WRITE_LOCK
@@ -114,6 +116,36 @@ async def save_source(body: SourceInput, current: User = Depends(require_admin))
         await session.commit()
         await write_audit(session, current, "rss_relay_source", row.name)
         return ok(await view(session))
+
+
+@router.post("/target/{target_id}/test")
+async def test_target(target_id: str, request: Request, _: User = Depends(require_admin)) -> dict[str, Any]:
+    async with SessionLocal() as session:
+        target = await session.get(RelayTarget, target_id)
+    if target is None:
+        raise BadRequestError("飞书目标不存在")
+    if not target.enabled:
+        raise BadRequestError("请先启用这个飞书目标")
+    notifier = FeishuNotifier(
+        target.webhook,
+        target.secret,
+        client=request.app.state.rss_relay.delivery.client,
+        retries=1,
+    )
+    sent, error = await notifier.deliver({
+        "id": f"rss-test:{target.id}",
+        "source": "rss-test",
+        "source_name": "RSS 转发测试",
+        "title": "RSS 转发测试消息",
+        "content": "这是一条测试消息，用于确认飞书 Webhook 和签名配置是否可用。",
+        "ctime": int(time.time()),
+        "important": False,
+        "url": "",
+        "stocks": [],
+    })
+    if not sent:
+        raise BadRequestError(f"测试发送失败：{error}")
+    return ok({"sent": True})
 
 
 @router.put("/target")
