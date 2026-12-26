@@ -17,6 +17,7 @@ class RelaySource(Base):
     show_on_home: Mapped[bool]
     last_ok: Mapped[int] = mapped_column(BigInteger, default=0)
     last_error: Mapped[str] = mapped_column(String(160), default="")
+    created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(__import__("time").time()))
 
 
 class RelayTarget(Base):
@@ -29,6 +30,7 @@ class RelayTarget(Base):
     enabled: Mapped[bool]
     last_sent: Mapped[int] = mapped_column(BigInteger, default=0)
     last_send_ok: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(__import__("time").time()))
 
 
 class RelayBinding(Base):

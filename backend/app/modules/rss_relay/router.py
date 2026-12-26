@@ -51,8 +51,8 @@ class TargetInput(BaseModel):
 
 
 async def view(session: AsyncSession) -> dict[str, Any]:
-    sources = (await session.scalars(select(RelaySource).order_by(RelaySource.name, RelaySource.id))).all()
-    targets = (await session.scalars(select(RelayTarget).order_by(RelayTarget.name, RelayTarget.id))).all()
+    sources = (await session.scalars(select(RelaySource).order_by(RelaySource.created_at.desc(), RelaySource.id.desc()))).all()
+    targets = (await session.scalars(select(RelayTarget).order_by(RelayTarget.created_at.desc(), RelayTarget.id.desc()))).all()
     bindings = (await session.execute(select(RelayBinding.target_id, RelayBinding.source_id))).all()
     by_target: dict[str, list[str]] = {}
     for target, source in bindings:
@@ -61,12 +61,12 @@ async def view(session: AsyncSession) -> dict[str, Any]:
         "sources": [{
             "id": row.id, "name": row.name, "url": row.url, "interval": row.interval,
             "retention_days": row.retention_days, "enabled": row.enabled, "show_on_home": row.show_on_home,
-            "last_ok": row.last_ok, "last_error": row.last_error,
+            "last_ok": row.last_ok, "last_error": row.last_error, "created_at": row.created_at,
         } for row in sources],
         "targets": [{
             "id": row.id, "name": row.name, "enabled": row.enabled,
             "webhook_masked": "****" + row.webhook[-4:], "has_secret": bool(row.secret),
-            "source_ids": by_target.get(row.id, []), "last_sent": row.last_sent, "last_send_ok": row.last_send_ok,
+            "source_ids": by_target.get(row.id, []), "last_sent": row.last_sent, "last_send_ok": row.last_send_ok, "created_at": row.created_at,
         } for row in targets],
     }
 

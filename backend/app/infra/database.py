@@ -75,6 +75,7 @@ async def init_db() -> None:
     from ..modules.news import schema as news_schema
     from ..modules.notification import models as _notification_models  # noqa: F401
     from ..modules.rss_relay import models as _relay_models  # noqa: F401
+    from ..modules.rss_relay import schema as relay_schema
     from ..modules.security import models as _security_models  # noqa: F401
 
     async with engine.begin() as conn:
@@ -82,6 +83,7 @@ async def init_db() -> None:
         # create_all 只建不存在的表，已存在表的补列/补索引由各模块自己负责
         await news_schema.ensure_news_columns(conn)
         await ingestion_schema.ensure_source_columns(conn)
+        await relay_schema.ensure_relay_columns(conn)
         await auth_schema.ensure_user_role_columns(conn)
 
     if await _enable_incremental_vacuum():

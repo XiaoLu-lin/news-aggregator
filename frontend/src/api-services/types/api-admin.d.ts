@@ -131,6 +131,7 @@ declare namespace Admin {
     last_ok: number
     fail_count: number
     last_error: string
+    created_at: number
     status: 'ok' | 'idle' | 'retrying' | 'degraded' | 'disabled'
   }
 
@@ -203,6 +204,7 @@ declare namespace Admin {
   interface RelaySource extends RelaySourceInput {
     last_ok: number
     last_error: string
+    created_at: number
   }
 
   interface RelayTargetInput {
@@ -219,6 +221,7 @@ declare namespace Admin {
     has_secret: boolean
     last_sent: number
     last_send_ok: boolean
+    created_at: number
   }
 
   interface RelayConfig {
