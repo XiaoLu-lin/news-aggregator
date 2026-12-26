@@ -12,7 +12,7 @@ from ...core.config import settings
 from ...core.exception import ok
 from ..auth.dependencies import get_current_user
 from ..auth.models import User
-from .service import query_news, user_enabled_sources
+from .service import filter_scope, project_source, query_news, user_source_scope
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -28,13 +28,14 @@ async def api_news(
 ) -> dict[str, Any]:
     """分页查询快讯：滚到底时带上 before 取下一页。"""
     srcs = [s.strip() for s in (source or "").split(",") if s.strip()]
-    allowed = await user_enabled_sources(current.id)
+    scope = await user_source_scope(current.id)
+    filters, projection = filter_scope(srcs, scope)
     items, has_more, next_cursor = await query_news(
-        limit, srcs or None, important, q, before, allowed_sources=allowed
+        limit, filters, important, q, before, allowed_sources=list(scope), include_relay=True
     )
     return ok(
         {
-            "items": items,
+            "items": [project_source(item, projection) for item in items],
             "count": len(items),
             "has_more": has_more,
             "next": next_cursor,
@@ -46,13 +47,13 @@ async def api_news(
 async def events(request: Request, current: User = Depends(get_current_user)) -> StreamingResponse:
     """SSE 事件流：连接即推 snapshot，之后按当前用户的源过滤 flash。"""
     hub = request.app.state.hub
-    allowed = await user_enabled_sources(current.id)
-    snapshot, _, _ = await query_news(settings.page_size, allowed_sources=allowed)
+    scope = await user_source_scope(current.id)
+    snapshot, _, _ = await query_news(settings.page_size, allowed_sources=list(scope), include_relay=True)
 
     async def stream() -> AsyncIterator[str]:
-        queue = hub.subscribe(set(allowed))
+        queue = hub.subscribe(set(scope))
         try:
-            yield _sse("snapshot", {"items": snapshot})
+            yield _sse("snapshot", {"items": [project_source(item, scope) for item in snapshot]})
             while True:
                 try:
                     async with asyncio.timeout(settings.keepalive):
@@ -60,7 +61,7 @@ async def events(request: Request, current: User = Depends(get_current_user)) ->
                 except TimeoutError:
                     yield ": keepalive\n\n"
                     continue
-                yield _sse("flash", item)
+                yield _sse("flash", project_source(item, scope))
         except asyncio.CancelledError:
             raise
         finally:

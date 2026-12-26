@@ -65,9 +65,9 @@ BUILTIN_SEEDS: list[tuple[str, str, float, int]] = [
 #: 源键由地址哈希生成，与界面里手动添加同一条地址得到的是同一个键，
 #: 所以已经加过的人不会被重复插入。
 RSS_SEEDS: list[tuple[str, str, float, bool]] = [
-    ("美联储", "https://www.federalreserve.gov/feeds/press_all.xml", 600.0, True),
+    ("美联储", "https://www.federalreserve.gov/feeds/press_all.xml", RssSource.interval, True),
     # 彭博在国内直连不可达，没有代理的用户一开就会红，所以默认停用
-    ("彭博市场", "https://feeds.bloomberg.com/markets/news.rss", 300.0, False),
+    ("彭博市场", "https://feeds.bloomberg.com/markets/news.rss", RssSource.interval, False),
 ]
 
 MAX_INTERVAL = 3600.0
@@ -90,7 +90,7 @@ def clamp_interval(source_type: str, value: Any) -> float:
     try:
         seconds = float(value)
     except (TypeError, ValueError):
-        seconds = 60.0
+        seconds = RssSource.interval if source_type == "rss" else 60.0
     return max(floor, min(seconds, MAX_INTERVAL))
 
 
@@ -101,6 +101,31 @@ def source_key(row: Source) -> str:
     登录前遗留的老数据没有冒号，原样返回，保证迁移期兼容。
     """
     return row.id.split(":", 1)[1] if ":" in row.id else row.id
+
+
+
+def rss_url(row: Source) -> str | None:
+    if row.type != "rss":
+        return None
+    try:
+        config = json.loads(row.config or "{}")
+    except json.JSONDecodeError:
+        return None
+    url = config.get("url") if isinstance(config, dict) else None
+    return url.strip() or None if isinstance(url, str) else None
+
+
+def preferred_key(keys: set[str]) -> str:
+    return min(keys, key=lambda key: (not key.startswith("rss:"), key))
+
+
+def group_source_rows(rows: list[Source]) -> dict[str, list[Source]]:
+    grouped: dict[tuple[str, str], list[Source]] = {}
+    for row in rows:
+        url = rss_url(row)
+        group = ("rss", url) if url else ("key", source_key(row))
+        grouped.setdefault(group, []).append(row)
+    return {preferred_key({source_key(row) for row in group}): group for group in grouped.values()}
 
 
 def build(row: Source) -> BaseSource:

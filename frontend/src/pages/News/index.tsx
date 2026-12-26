@@ -48,6 +48,8 @@ export function NewsPage({ active = true }: { active?: boolean }) {
     if (active) document.title = (unread ? '(' + unread + ') ' : '') + '聚合快讯 · 财经快讯'
   }, [active, unread])
   const [sources, setSources] = useState<News.SourceItem[]>([])
+  const [relaySources, setRelaySources] = useState<NonNullable<News.SourcesDetail['relay_sources']>>([])
+  const relayKeys = useRef('')
   const [sourcesLoading, setSourcesLoading] = useState(true)
   // 两个独立维度：看哪个源（activeSource）+ 是否只看加红（onlyImportant）
   const [onlyImportant, setOnlyImportant] = usePreference('important', false)
@@ -71,8 +73,8 @@ export function NewsPage({ active = true }: { active?: boolean }) {
 
   /** 关掉的源不进列表；源列表还没到时先全放行，避免白屏。 */
   const enabledKeys = useMemo(
-    () => new Set(sources.filter((s) => s.enabled).map((s) => s.key)),
-    [sources],
+    () => new Set([...sources.filter((s) => s.enabled), ...relaySources].map((s) => s.key)),
+    [sources, relaySources],
   )
 
   const [readingHistory, setReadingHistory] = useState(false)
@@ -92,12 +94,16 @@ export function NewsPage({ active = true }: { active?: boolean }) {
     pageSize: PAGE_SIZE,
   })
 
+  const acceptsSource = (key: string) => key.startsWith('relay-')
+    ? sourcesLoading || enabledKeys.has(key)
+    : sources.length === 0 || enabledKeys.has(key)
+
   function queueNews(list: News.Item[]) {
     const visibleIds = new Set(main.items.map((item) => item.id))
     setPending((prev) => {
       const queued = new Map(prev.map((item) => [item.id, item]))
       for (const item of list) {
-        if (visibleIds.has(item.id) || (sources.length && !enabledKeys.has(item.source))) continue
+        if (visibleIds.has(item.id) || !acceptsSource(item.source)) continue
         queued.set(item.id, item)
       }
       return queued.size === prev.length ? prev : [...queued.values()]
@@ -126,13 +132,17 @@ export function NewsPage({ active = true }: { active?: boolean }) {
     onFlash: (item) => {
       if (keyword) return
       if (onlyImportant && !item.important) return
-      if (activeSource && item.source !== activeSource) return
-      if (sources.length && !enabledKeys.has(item.source)) return
+      if (activeSource && item.source !== activeSource) {
+        if (!item.source_aliases?.includes(activeSource)) return
+        item = { ...item, source: activeSource }
+      }
+      if (!acceptsSource(item.source)) return
       if (active && document.hidden && !main.items.some(row => row.id === item.id)) {
         unseen.current.add(item.id)
         setUnread(unseen.current.size)
       }
       if (readingHistory) queueNews([item])
+      else if (item.source.startsWith('relay-')) main.mergeTop([item])
       else main.pushTop(item)
     },
   })
@@ -151,15 +161,22 @@ export function NewsPage({ active = true }: { active?: boolean }) {
       const res = await fetchSources.fetch()
       const items = res.data.data?.items ?? []
       setSourceError(false)
+      const relay = res.data.data?.relay_sources ?? []
       setSources(items)
-      saveSource(prev => items.some(item => item.enabled && item.key === prev) ? prev : '')
+      setRelaySources(relay)
+      saveSource(prev => items.some(item => item.enabled && item.key === prev) || relay.some(item => item.key === prev) ? prev : '')
+      const nextRelayKeys = relay.map((source) => source.key).sort().join(',')
+      if (nextRelayKeys !== relayKeys.current) {
+        relayKeys.current = nextRelayKeys
+        void refreshMain()
+      }
     } catch {
       setSourceError(true)
       // 后端抖动时保留上一次的源列表，不要把界面清空
     } finally {
       setSourcesLoading(false)
     }
-  }, [])
+  }, [refreshMain, saveSource])
 
   useEffect(() => {
     if (!active) return
@@ -171,11 +188,13 @@ export function NewsPage({ active = true }: { active?: boolean }) {
   const notify = useCallback((message: string) => toast(message), [])
 
   /** 筛选条里只列开着的源 */
-  const enabledSources = useMemo(() => sources.filter((s) => s.enabled), [sources])
+  const enabledSources = useMemo(() => [...sources.filter((s) => s.enabled), ...relaySources], [sources, relaySources])
 
   const rows = useMemo(
-    () => main.items.filter((item) => sources.length === 0 || enabledKeys.has(item.source)),
-    [main.items, enabledKeys, sources.length],
+    () => main.items.filter((item) => item.source.startsWith('relay-')
+      ? sourcesLoading || enabledKeys.has(item.source)
+      : sources.length === 0 || enabledKeys.has(item.source)),
+    [main.items, enabledKeys, sources.length, sourcesLoading],
   )
 
   // 触底加载：哨兵进入视口（提前 PREFETCH_PX）就取下一页。

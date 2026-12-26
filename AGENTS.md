@@ -66,6 +66,7 @@ pnpm build
 | `modules/lianban/` | 按交易日保存单日快照，`retention.py` 清理历史，区间和 K 线只读缓存 |
 | `modules/market_sentiment/` | 交易日定时采集和市场情绪快照 |
 | `modules/notification/` | 飞书群机器人推送：新快讯出站投递、卡片组装、限流与重试；推送流水落库（`push_log`，保留 7 天） |
+| `modules/rss_relay/` | 独立 RSS/Atom 源、飞书目标与绑定、采集与历史清理。开启展示的条目由快讯查询混排至首页 |
 | `modules/stock/` | 服务端聚合个股详情、行情、概念、新闻等数据，按查询键缓存 |
 | `modules/admin/` | 管理后台：超级管理员种子（仅启动 seed 产生，不转正存量账号）、用户角色与权限（`users.role` 取 `super/admin/user`，仅 super 可任命/取消管理员）、访问统计采集与聚合、`app_settings` 运行时配置（飞书在线编辑 + 系统参数热生效）、运维视图（源健康/任务心跳/推送流水）、会话与安全面板、操作审计（`admin_audit`） |
 | `modules/health/` | 服务健康检查，只返回运维所需信息 |

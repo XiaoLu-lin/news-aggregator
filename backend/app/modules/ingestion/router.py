@@ -21,6 +21,7 @@ from ...infra.database import SessionLocal
 from ..auth.dependencies import get_current_user
 from ..auth.models import User
 from ..news.service import sync_source_name
+from ..rss_relay.service import home_sources
 from . import registry
 from .adapters.rss import RssSource
 from .models import Source
@@ -48,7 +49,7 @@ class RssCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=32)
     url: str = Field(min_length=8, max_length=500)
-    interval: float = Field(default=120.0, gt=0)
+    interval: float = Field(default=RssSource.interval, gt=0)
     enabled: bool = True
     visible: bool = True
 
@@ -100,7 +101,7 @@ def _source_dict(row: Source, running: set[str]) -> dict[str, Any]:
 async def api_sources(request: Request, current: User = Depends(get_current_user)) -> dict[str, Any]:
     """返回当前用户的数据源配置与运行状态。"""
     manager = request.app.state.manager
-    running = set(manager.running)
+    running = set(getattr(manager, "running_keys", manager.running))
     async with SessionLocal() as session:
         rows = list(
             (
@@ -111,10 +112,12 @@ async def api_sources(request: Request, current: User = Depends(get_current_user
                 )
             ).scalars()
         )
+        relay = await home_sources(session)
     return ok(
         {
             "items": [_source_dict(r, running) for r in rows],
             "types": sorted(registry.ADAPTERS),
+            "relay_sources": relay,
             "subscribers": request.app.state.hub.subscriber_count,
         }
     )
@@ -169,12 +172,12 @@ async def patch_source(
 
         await session.commit()
         await session.refresh(row)
-        snapshot = _source_dict(row, set(manager.running))
+        snapshot = _source_dict(row, set(getattr(manager, "running_keys", manager.running)))
 
     if rebuild:
         await manager.sync(key)
 
-    snapshot["running"] = registry.source_key(row) in set(manager.running)
+    snapshot["running"] = registry.source_key(row) in set(getattr(manager, "running_keys", manager.running))
     return ok(snapshot)
 
 
@@ -213,11 +216,11 @@ async def create_source(
         session.add(row)
         await session.commit()
         await session.refresh(row)
-        snapshot = _source_dict(row, set(manager.running))
+        snapshot = _source_dict(row, set(getattr(manager, "running_keys", manager.running)))
 
     if row.enabled:
         await manager.sync(key)
-        snapshot["running"] = registry.source_key(row) in set(manager.running)
+        snapshot["running"] = registry.source_key(row) in set(getattr(manager, "running_keys", manager.running))
     return ok(snapshot)
 
 
@@ -284,7 +287,7 @@ async def rss_preview(request: Request, url: str = Query(min_length=8)) -> dict[
     url = await asyncio.to_thread(validate_public_url, url)
 
     probe = RssSource()
-    probe.bind(key="rss:preview", name="预览", interval=120.0, config={"url": url})
+    probe.bind(key="rss:preview", name="预览", interval=RssSource.interval, config={"url": url})
     try:
         async with asyncio.timeout(20):
             items = await probe.fetch(request.app.state.manager.client)

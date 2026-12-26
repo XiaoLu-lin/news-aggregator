@@ -14,12 +14,29 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+_WEBHOOK_REQUEST: ContextVar[bool] = ContextVar("feishu_webhook_request", default=False)
+
+
+class WebhookLogFilter(logging.Filter):
+    """保留飞书请求的 HTTP 状态，避免日志记录 Webhook 凭证。"""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if _WEBHOOK_REQUEST.get() and record.name == "httpx":
+            if isinstance(record.args, tuple) and len(record.args) == 5:
+                method, _, version, status, reason = record.args
+                record.args = (method, "[飞书 Webhook]", version, status, reason)
+            else:
+                record.msg, record.args = "飞书 Webhook HTTP 请求已完成", ()
+        return True
+
 
 #: 北京时间固定 UTC+8（无夏令时），不依赖系统 tzdata
 SHANGHAI = timezone(timedelta(hours=8))
@@ -289,11 +306,11 @@ class FeishuNotifier:
 
     def _accepts(self, item: dict[str, Any]) -> bool:
         """判断一条快讯是否满足推送条件（源范围 + 加红/全量规则）。"""
-        source = str(item.get("source") or "")
-        if self.sources is not None and source not in self.sources:
+        keys = {str(item.get("source") or ""), *item.get("source_aliases", ())}
+        if self.sources is not None and not keys.intersection(self.sources):
             return False
         if self.only_important and not item.get("important"):
-            return self.all_sources is not None and source in self.all_sources
+            return bool(self.all_sources and keys.intersection(self.all_sources))
         return True
 
     def publish(self, items: list[dict[str, Any]]) -> None:
@@ -349,12 +366,12 @@ class FeishuNotifier:
         while True:
             item = await self.queue.get()
             try:
-                ok, error = await self._deliver(item)
+                ok, error = await self.deliver(item)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - 推送异常不能拖垮后台任务
-                logger.exception("飞书推送异常 id=%s", item.get("id"))
-                ok, error = False, f"{type(exc).__name__}: {exc}"
+                logger.error("飞书推送异常 id=%s：%s", item.get("id"), type(exc).__name__)
+                ok, error = False, type(exc).__name__
             if self.on_result is not None:
                 try:
                     self.on_result(item, ok, error)
@@ -382,22 +399,31 @@ class FeishuNotifier:
         self._last_sent = now
         self._window.append(now)
 
-    async def _deliver(self, item: dict[str, Any]) -> tuple[bool, str]:
+    async def deliver(self, item: dict[str, Any]) -> tuple[bool, str]:
         """发送单条快讯，失败按次数重试。返回 (是否成功, 失败原因)。"""
         error = ""
         for attempt in range(1, self.retries + 1):
             await self._throttle()
+            if not self.enabled or not self._accepts(item):
+                return False, "推送配置已变更，跳过此条"
             try:
-                resp = await self.client.post(
-                    self.webhook, json=build_payload(item, self.secret)
-                )
+                token = _WEBHOOK_REQUEST.set(True)
+                try:
+                    resp = await self.client.post(
+                        self.webhook, json=build_payload(item, self.secret), follow_redirects=False
+                    )
+                finally:
+                    _WEBHOOK_REQUEST.reset(token)
                 resp.raise_for_status()
                 body = resp.json()
-                if body.get("code") == 0:
+                code = body.get("code") if isinstance(body, dict) else None
+                if code == 0:
                     return True, ""
-                error = f"code={body.get('code')} msg={body.get('msg')}"
+                error = f"飞书错误码 {code}" if isinstance(code, int) else "飞书返回格式异常"
             except (httpx.HTTPError, ValueError) as exc:
-                error = f"{type(exc).__name__}: {exc}"
+                error = f"{type(exc).__name__}"
+                if isinstance(exc, httpx.HTTPStatusError):
+                    error = f"HTTP {exc.response.status_code}"
             if attempt < self.retries:
                 await asyncio.sleep(self.retry_delay * attempt)
         logger.warning(

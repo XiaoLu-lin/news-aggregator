@@ -74,6 +74,7 @@ async def init_db() -> None:
     from ..modules.news import models as _news_models  # noqa: F401
     from ..modules.news import schema as news_schema
     from ..modules.notification import models as _notification_models  # noqa: F401
+    from ..modules.rss_relay import models as _relay_models  # noqa: F401
     from ..modules.security import models as _security_models  # noqa: F401
 
     async with engine.begin() as conn:

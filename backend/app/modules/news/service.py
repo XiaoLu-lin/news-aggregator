@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infra.database import SessionLocal
 from ..ingestion.models import Source
-from ..ingestion.registry import source_key
+from ..ingestion.registry import preferred_key, rss_url, source_key
+from ..rss_relay.service import home_entries
 from .models import News
 from .serializers import to_dict
 
@@ -36,15 +37,44 @@ def parse_cursor(raw: str | None) -> tuple[int, str] | None:
         return None
 
 
-async def user_enabled_sources(user_id: str) -> list[str]:
-    """查该用户启用的原始源键，用于快讯查询与 SSE 过滤。"""
+async def user_source_scope(user_id: str) -> dict[str, str]:
+    """同地址 RSS 历史键映射回当前账号启用的源键。"""
     async with SessionLocal() as session:
-        rows = (
-            await session.execute(
-                select(Source).where(Source.user_id == user_id, Source.enabled.is_(True))
-            )
-        ).scalars()
-        return [source_key(row) for row in rows]
+        rows = (await session.scalars(
+            select(Source).where(Source.user_id == user_id, Source.enabled.is_(True))
+        )).all()
+        scope = {source_key(row): source_key(row) for row in rows}
+        owned: dict[str, set[str]] = {}
+        for row in rows:
+            if url := rss_url(row):
+                owned.setdefault(url, set()).add(source_key(row))
+        if owned:
+            names = {url: preferred_key(keys) for url, keys in owned.items()}
+            for row in await session.scalars(select(Source).where(Source.type == "rss")):
+                if (url := rss_url(row)) in names:
+                    scope[source_key(row)] = names[url]
+        return scope
+
+
+def project_source(item: dict[str, Any], scope: dict[str, str]) -> dict[str, Any]:
+    source = item["source"]
+    if source not in scope:
+        return item
+    label = scope[source]
+    aliases = [key for key, preferred in scope.items() if preferred == label]
+    if len(aliases) == 1:
+        return item
+    return {**item, "source": label, "source_aliases": aliases}
+
+
+def filter_scope(
+    sources: list[str], scope: dict[str, str],
+) -> tuple[list[str] | None, dict[str, str]]:
+    if not sources:
+        return None, scope
+    requested = {scope[key]: key for key in sources if key in scope}
+    projection = {key: requested[label] for key, label in scope.items() if label in requested}
+    return list(dict.fromkeys([*sources, *projection])), projection
 
 
 async def query_news(
@@ -54,6 +84,7 @@ async def query_news(
     keyword: str | None = None,
     before: str | None = None,
     allowed_sources: list[str] | None = None,
+    include_relay: bool = False,
 ) -> tuple[list[dict[str, Any]], bool, str | None]:
     """按游标分页查询快讯，并一次性补上每条的多源互证数。
 
@@ -93,8 +124,6 @@ async def query_news(
 
         # 多取一条用来判断有没有下一页，省掉一次 count 查询
         rows = list((await session.execute(stmt.limit(limit + 1))).scalars())
-        has_more = len(rows) > limit
-        rows = rows[:limit]
 
         fps = {r.fingerprint for r in rows if r.fingerprint}
         counts: dict[str, int] = {}
@@ -107,7 +136,13 @@ async def query_news(
             counts = {fp: int(n) for fp, n in (await session.execute(cstmt)).all()}
 
         items = [to_dict(r, counts.get(r.fingerprint, 1)) for r in rows]
-        next_cursor = f"{rows[-1].ctime}:{rows[-1].id}" if rows and has_more else None
+        if include_relay and not important:
+            items.extend(await home_entries(session, limit + 1, sources, keyword, cursor))
+            items.sort(key=lambda item: (item["ctime"], item["id"]), reverse=True)
+        has_more = len(items) > limit
+        items = items[:limit]
+        last = items[-1] if items and has_more else None
+        next_cursor = f"{last['ctime']}:{last['id']}" if last else None
         return items, has_more, next_cursor
 
 
@@ -125,4 +160,4 @@ async def sync_source_name(session: AsyncSession, key: str, name: str) -> None:
     await session.execute(update(News).where(News.source == key).values(source_name=name))
 
 
-__all__ = ["parse_cursor", "query_news", "sync_source_name", "user_enabled_sources"]
+__all__ = ["parse_cursor", "query_news", "sync_source_name", "user_source_scope"]

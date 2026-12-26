@@ -9,13 +9,12 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
 
 from ...core.exception import BadRequestError, NotFoundError, ok
 from ...infra.database import SessionLocal
 from ..auth.models import User
-from ..ingestion.models import Source
-from ..notification.feishu import FeishuNotifier
+from ..ingestion.registry import preferred_key, source_key
+from ..notification.targets import FeishuTargets
 from ..security.service import client_ip
 from . import ops, runtime, service, visits
 from .dependencies import require_admin, require_perm
@@ -164,14 +163,15 @@ async def update_feishu_settings(
     patch = body.model_dump(exclude_none=True)
     if not patch:
         raise BadRequestError("没有需要保存的字段")
-    async with SessionLocal() as session:
+    async with runtime.FEISHU_EDIT_LOCK, SessionLocal() as session:
         config = await runtime.save_feishu(session, patch)
-        await service.write_audit(
-            session, current, "feishu", ",".join(sorted(patch.keys()))
-        )
-    notifier: FeishuNotifier | None = getattr(request.app.state, "notifier", None)
-    if notifier is not None:
-        runtime.apply_to_notifier(notifier, config)
+        notifier: FeishuTargets | None = getattr(request.app.state, "notifier", None)
+        if notifier is not None:
+            runtime.apply_to_notifier(notifier, config)
+        keys = ",".join(sorted(patch.keys()))
+        if body.target is not None:
+            keys = f"{keys} · {body.target.name.strip()}"
+        await service.write_audit(session, current, "feishu", keys)
     return ok(runtime.masked_view(config))
 
 
@@ -230,7 +230,9 @@ async def ops_source_refresh(
     manager = getattr(request.app.state, "manager", None)
     if manager is None:
         raise BadRequestError("采集器尚未就绪")
-    await manager.sync(key)
+    async with SessionLocal() as session:
+        targets = await ops.resolve_group(session, key)
+    await manager.sync(preferred_key({source_key(row) for row in targets} or {key}))
     async with SessionLocal() as session:
         await service.write_audit(session, current, "source_refresh", key)
     return ok(None)
@@ -245,22 +247,21 @@ async def ops_source_enabled(
 ) -> dict[str, Any]:
     """全局启停：跨所有用户把该源键的采集开关对齐（显示开关仍归各用户）。"""
     async with SessionLocal() as session:
-        rows = (await session.execute(select(Source))).scalars().all()
-        targets = [
-            r for r in rows if (r.id.split(":", 1)[1] if ":" in r.id else r.id) == key
-        ]
+        targets = await ops.resolve_group(session, key)
         if not targets:
             raise NotFoundError("源不存在")
         for row in targets:
             row.enabled = body.enabled
+        primary = preferred_key({source_key(row) for row in targets})
+        users = len({row.user_id for row in targets})
         await session.commit()
         await service.write_audit(
-            session, current, "source_enabled", f"{key} -> {'启用' if body.enabled else '停用'}（{len(targets)} 个用户配置）"
+            session, current, "source_enabled", f"{key} -> {'启用' if body.enabled else '停用'}（{users} 个用户）"
         )
     manager = getattr(request.app.state, "manager", None)
     if manager is not None:
-        await manager.sync(key)
-    return ok({"key": key, "enabled": body.enabled, "users": len(targets)})
+        await manager.sync(primary)
+    return ok({"key": key, "enabled": body.enabled, "users": users})
 
 
 # ---------------------------------------------------------------- 会话与安全

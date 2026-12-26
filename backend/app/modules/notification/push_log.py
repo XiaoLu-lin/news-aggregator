@@ -26,7 +26,7 @@ INTERVAL = 24 * 3600
 _PENDING: set[asyncio.Task] = set()
 
 
-def make_writer(session_factory: async_sessionmaker) -> Callable[[dict[str, Any], bool, str], None]:
+def make_writer(session_factory: async_sessionmaker, target: str = "") -> Callable[[dict[str, Any], bool, str], None]:
     """构造 notifier.on_result 回调：把 (item, ok, error) 异步写入流水表。"""
 
     def on_result(item: dict[str, Any], ok: bool, error: str) -> None:
@@ -34,14 +34,16 @@ def make_writer(session_factory: async_sessionmaker) -> Callable[[dict[str, Any]
             loop = asyncio.get_running_loop()
         except RuntimeError:  # 无运行中循环（理论不会发生）
             return
-        task = loop.create_task(_write(session_factory, item, ok, error))
+        task = loop.create_task(_write(session_factory, item, ok, error, target))
         _PENDING.add(task)
         task.add_done_callback(_PENDING.discard)
 
     return on_result
 
 
-async def _write(factory: async_sessionmaker, item: dict[str, Any], ok: bool, error: str) -> None:
+async def _write(factory: async_sessionmaker, item: dict[str, Any], ok: bool, error: str, target: str = "") -> None:
+    title = str(item.get("title") or "")
+    headline = f"【{target}】{title}" if target else title
     try:
         async with factory() as session:
             session.add(
@@ -50,7 +52,7 @@ async def _write(factory: async_sessionmaker, item: dict[str, Any], ok: bool, er
                     source_key=str(item.get("source") or "")[:64],
                     status="ok" if ok else "fail",
                     reason="" if ok else error[:300],
-                    headline=str(item.get("title") or "")[:80],
+                    headline=headline[:80],
                 )
             )
             await session.commit()

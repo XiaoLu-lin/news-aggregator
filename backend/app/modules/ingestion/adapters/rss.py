@@ -120,9 +120,8 @@ class RssSource(BaseSource):
     """
 
     type = "rss"
-    interval = 120.0
-    #: 订阅源更新慢，没必要高频打，下限放到 60 秒
-    min_interval = 60.0
+    interval = 10
+    min_interval = 10
 
     async def fetch(self, client: httpx.AsyncClient) -> list[RawNews]:
         """拉取并解析一次订阅内容。"""
@@ -134,7 +133,7 @@ class RssSource(BaseSource):
         resp.raise_for_status()
         return self._parse(_decode(resp))
 
-    def _parse(self, text: str) -> list[RawNews]:
+    def _parse(self, text: str, *, stable_undated: bool = False) -> list[RawNews]:
         """把订阅 XML 解析成标准化条目。"""
         text = text.lstrip("\ufeff \t\r\n")
         try:
@@ -154,19 +153,21 @@ class RssSource(BaseSource):
                 _child_text(item, "encoded", "content", "description", "summary")
             )
             link = _item_link(item)
-            ctime = _parse_time(
+            published = _parse_time(
                 _child_text(item, "pubDate", "date", "published", "updated")
-            ) or now
+            )
+            ctime = published or now
 
             if not title and body:
                 title = body[:40]
             if not title and not body:
                 continue
 
+            identity_time = published if stable_undated else ctime
             raw_id = (
                 _child_text(item, "guid", "id")
                 or link
-                or hashlib.md5(f"{title}{ctime}".encode()).hexdigest()[:16]
+                or hashlib.md5(f"{title}{identity_time}".encode()).hexdigest()[:16]
             )
 
             out.append(

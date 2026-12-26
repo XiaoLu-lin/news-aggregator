@@ -820,3 +820,116 @@ def test_scoped_user_can_list_permissions(tmp_path, monkeypatch):
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_feishu_targets_inherit_rules_or_use_own_sources(tmp_path, monkeypatch):
+    from app.modules.notification.targets import FeishuTargets
+
+    async def scenario():
+        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'targets.db'}")
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        base_url = "https://open.feishu.cn/open-apis/bot/v2/hook/"
+        monkeypatch.setattr(settings, "feishu_webhook", base_url + "legacy-credential")
+        monkeypatch.setattr(settings, "feishu_secret", "legacy-secret")
+        monkeypatch.setattr(settings, "feishu_sources", "cls")
+        monkeypatch.setattr(settings, "feishu_all_sources", "cls")
+        monkeypatch.setattr(settings, "feishu_only_important", True)
+        delivered = asyncio.Queue()
+
+        async def post(request):
+            return httpx.Response(200, json={"code": 0})
+
+        def writer(name):
+            return lambda item, ok, error: delivered.put_nowait((name, item["source"], ok))
+
+        try:
+            async with factory() as db:
+                await runtime.save_feishu(db, {"target": {
+                    "id": "review", "name": "复盘群", "enabled": True, "inherit": False,
+                    "webhook": base_url + "review-credential", "sources": "jin10",
+                    "only_important": False, "all_sources": "",
+                }})
+            async with factory() as db:
+                config = await runtime.load_feishu(db)
+                view = runtime.masked_view(config)
+                assert [target["id"] for target in view["targets"]] == ["legacy", "review"]
+                assert view["targets"][0]["has_secret"]
+                assert "legacy-credential" not in str(view)
+                assert "review-credential" not in str(view)
+                assert "legacy-secret" not in str(view)
+
+                async with httpx.AsyncClient(transport=httpx.MockTransport(post)) as client:
+                    notifier = FeishuTargets(client, writer)
+                    try:
+                        runtime.apply_to_notifier(notifier, config)
+                        notifier.publish([{"source": key} for key in ("cls", "jin10", "wscn")])
+                        results = [await asyncio.wait_for(delivered.get(), timeout=2) for _ in range(2)]
+                        assert set(results) == {("原有飞书群", "cls", True), ("复盘群", "jin10", True)}
+                        assert delivered.empty()
+
+                        updated = await runtime.save_feishu(db, {"sources": "wscn", "only_important": False})
+                        runtime.apply_to_notifier(notifier, updated)
+                        notifier.publish([{"source": key} for key in ("cls", "jin10", "wscn")])
+                        results = [await asyncio.wait_for(delivered.get(), timeout=2) for _ in range(2)]
+                        assert set(results) == {("原有飞书群", "wscn", True), ("复盘群", "jin10", True)}
+                        assert delivered.empty()
+                    finally:
+                        await notifier.stop()
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_ops_groups_legacy_and_current_rss_keys_for_the_same_url(tmp_path, monkeypatch):
+    from app.modules.ingestion.models import Source
+    from app.modules.ingestion.scheduler import _record_health
+
+    async def scenario():
+        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'rss-ops.db'}")
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        app = _make_app(monkeypatch, factory)
+        try:
+            async with httpx.AsyncClient(**await _client_options(app)) as client:
+                await _register(client, "rss-ops")
+                admin_id = await _user_id(factory, "rss-ops")
+                config = json.dumps({"url": "https://example.org/rss"})
+                async with factory() as db:
+                    user = await db.get(User, admin_id)
+                    user.role = "admin"
+                    db.add_all([
+                        Source(id="abc123", user_id=admin_id, name="订阅源", type="rss",
+                               config=config, enabled=False, fail_count=9, last_error="旧错误"),
+                        Source(id=f"{admin_id}:rss:abc123", user_id=admin_id, name="订阅源", type="rss",
+                               config=config, enabled=True),
+                        Source(id="other:rss:abc123", user_id="other", name="订阅源", type="rss",
+                               config=config, enabled=True),
+                    ])
+                    await db.commit()
+
+                rows = (await client.get("/api/admin/ops/sources")).json()["data"]
+                assert len(rows) == 1
+                assert rows[0]["key"] == "rss:abc123"
+                assert rows[0]["users"] == rows[0]["enabled"] == 2
+                assert rows[0]["status"] == "idle"
+                assert rows[0]["fail_count"] == 0
+
+                await _record_health(factory, "rss:abc123", ok=True)
+                rows = (await client.get("/api/admin/ops/sources")).json()["data"]
+                assert rows[0]["status"] == "ok"
+                assert rows[0]["last_ok"] > 0
+
+                assert (await client.post("/api/admin/ops/sources/rss:abc123/refresh")).json()["success"]
+                app.state.manager.sync.assert_awaited_once_with("rss:abc123")
+                assert (await client.put("/api/admin/ops/sources/rss:abc123/enabled", json={"enabled": False})).json()["success"]
+                async with factory() as db:
+                    assert all(not row.enabled for row in (await db.scalars(select(Source))).all())
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())

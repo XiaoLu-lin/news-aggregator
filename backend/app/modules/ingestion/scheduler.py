@@ -13,7 +13,7 @@ from collections import Counter
 from typing import Any
 
 import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ...infra.hub import Hub
@@ -88,7 +88,8 @@ async def ingest(
     if not raws:
         return 0
 
-    ids = [f"{source.key}:{raw.raw_id}" for raw in raws]
+    keys = source.aliases or {source.key}
+    ids = [f"{key}:{raw.raw_id}" for key in keys for raw in raws]
 
     async with session_factory() as session:
         existing = set(
@@ -103,7 +104,7 @@ async def ingest(
         seen: set[str] = set()
         for raw in raws:
             news_id = f"{source.key}:{raw.raw_id}"
-            if news_id in existing or news_id in seen:
+            if news_id in seen or any(f"{key}:{raw.raw_id}" in existing for key in keys):
                 continue
             seen.add(news_id)
             fp = fingerprint(raw.title, raw.content)
@@ -133,7 +134,9 @@ async def ingest(
     for payload in pending:
         hub.broadcast(payload)
     if pending and notifier is not None:
-        notifier.publish(pending)
+        notifier.publish(
+            [{**payload, "source_aliases": tuple(keys)} for payload in pending] if len(keys) > 1 else pending
+        )
     return len(pending)
 
 
@@ -144,6 +147,7 @@ async def _record_health(
     ok: bool,
     error: str | None = None,
     added: int = 0,
+    aliases: frozenset[str] = frozenset(),
 ) -> None:
     """把单次采集结果写回 sources 表，让状态在重启后依然可见。
 
@@ -167,7 +171,10 @@ async def _record_health(
 
     try:
         async with session_factory() as session:
-            await session.execute(update(Source).where(Source.id == key).values(**values))
+            keys = aliases or {key}
+            await session.execute(update(Source).where(or_(
+                Source.id.in_(keys), *(Source.id == Source.user_id + ":" + alias for alias in keys),
+            )).values(**values))
             await session.commit()
     except Exception:  # noqa: BLE001 - 状态写失败不能拖垮采集循环
         logger.exception("[%s] 状态写库失败", key)
@@ -248,6 +255,6 @@ async def run_source(
                     backoff = min(source.interval * factor, MAX_IDLE_BACKOFF)
 
         await _record_health(
-            session_factory, source.key, ok=error is None, error=error, added=added
+            session_factory, source.key, ok=error is None, error=error, added=added, aliases=source.aliases
         )
         await asyncio.sleep(backoff)
