@@ -71,8 +71,11 @@ export function AdminRssRelayPage() {
   const sendTest = async (target: Admin.RelayTarget) => {
     setTestingId(target.id)
     try {
-      await testRelayTarget.fetch(target.id)
-      toast.success(`测试消息已发送到「${target.name}」`)
+      const response = await testRelayTarget.fetch(target.id)
+      const result = response.data.data
+      const missing = result?.missing ?? []
+      const suffix = missing.length ? `，${missing.join('、')}暂无历史消息` : ''
+      toast.success(`已发送 ${result?.sent ?? 0} 条测试消息到「${target.name}」${suffix}`)
     } catch (err) {
       if (!alreadyReported(err)) toast.error((err as Error).message || '测试发送失败')
     } finally {

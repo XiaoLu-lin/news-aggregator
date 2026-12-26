@@ -21,7 +21,7 @@ from ..ingestion.adapters.rss import RssSource
 from ..notification.feishu import FeishuNotifier
 from .feed import fetch_feed
 from .models import RelayBinding, RelayDelivery, RelayEntry, RelaySource, RelayTarget
-from .service import WRITE_LOCK
+from .service import WRITE_LOCK, item_dict
 
 router = APIRouter(prefix="/api/admin/rss-relay", dependencies=[Depends(require_admin)])
 
@@ -122,30 +122,45 @@ async def save_source(body: SourceInput, current: User = Depends(require_admin))
 async def test_target(target_id: str, request: Request, _: User = Depends(require_admin)) -> dict[str, Any]:
     async with SessionLocal() as session:
         target = await session.get(RelayTarget, target_id)
+        latest = list((await session.execute(
+            select(RelayEntry, RelaySource.name, RelayBinding.source_id)
+            .join(RelayBinding, RelayBinding.source_id == RelayEntry.source_id)
+            .join(RelaySource, RelaySource.id == RelayEntry.source_id)
+            .where(RelayBinding.target_id == target_id)
+            .order_by(RelayEntry.source_id, RelayEntry.ctime.desc(), RelayEntry.id.desc())
+        )).all()) if target else []
     if target is None:
         raise BadRequestError("飞书目标不存在")
     if not target.enabled:
         raise BadRequestError("请先启用这个飞书目标")
+    latest_by_source = {}
+    for entry, source_name, source_id in latest:
+        latest_by_source.setdefault(source_id, (entry, source_name))
+    missing = []
     notifier = FeishuNotifier(
         target.webhook,
         target.secret,
         client=request.app.state.rss_relay.delivery.client,
         retries=1,
     )
-    sent, error = await notifier.deliver({
-        "id": f"rss-test:{target.id}",
-        "source": "rss-test",
-        "source_name": "RSS 转发测试",
-        "title": "RSS 转发测试消息",
-        "content": "这是一条测试消息，用于确认飞书 Webhook 和签名配置是否可用。",
-        "ctime": int(time.time()),
-        "important": False,
-        "url": "",
-        "stocks": [],
-    })
-    if not sent:
-        raise BadRequestError(f"测试发送失败：{error}")
-    return ok({"sent": True})
+    source_ids = sorted({source_id for _, _, source_id in latest})
+    async with SessionLocal() as session:
+        bound_sources = (await session.scalars(
+            select(RelaySource).join(RelayBinding, RelayBinding.source_id == RelaySource.id)
+            .where(RelayBinding.target_id == target_id)
+        )).all()
+    for source in bound_sources:
+        sample = latest_by_source.get(source.id)
+        if sample is None:
+            missing.append(source.name)
+            continue
+        entry, source_name = sample
+        sent, error = await notifier.deliver(item_dict(entry, source_name))
+        if not sent:
+            raise BadRequestError(f"「{source.name}」测试发送失败：{error}")
+    if not bound_sources:
+        raise BadRequestError("这个目标没有绑定 RSS 源")
+    return ok({"sent": len(bound_sources) - len(missing), "missing": missing})
 
 
 @router.put("/target")
